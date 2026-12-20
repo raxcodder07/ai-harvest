@@ -113,6 +113,8 @@ export default function AIHarvestShell() {
   const [user, setUser] = useState<UserData | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceData[]>([]);
   const [selectedWsId, setSelectedWsId] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const [wsEventsCount, setWsEventsCount] = useState<number>(0);
   const [auditLogs, setAuditLogs] = useState<AuditLogData[]>([]);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [authError, setAuthError] = useState<string | null>(null);
@@ -173,6 +175,36 @@ export default function AIHarvestShell() {
       });
     }
   }, [refreshSystemStatus, refreshAuthenticatedData]);
+
+  // Live authenticated WebSocket event stream (/ws/v1/events)
+  useEffect(() => {
+    if (!token || !selectedWsId) {
+      setWsConnected(false);
+      return;
+    }
+    const wsBase =
+      process.env.NEXT_PUBLIC_WS_BASE_URL?.replace(/\/$/, "") ??
+      API_BASE_URL.replace(/^http/, "ws").replace(/\/api\/v1$/, "/ws/v1");
+    const ws = new WebSocket(
+      `${wsBase}/events?workspace_id=${encodeURIComponent(selectedWsId)}&token=${encodeURIComponent(token)}&last_event_seq=0`,
+    );
+    ws.onopen = () => setWsConnected(true);
+    ws.onclose = () => setWsConnected(false);
+    ws.onerror = () => setWsConnected(false);
+    ws.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(evt.data);
+        if (msg?.event_type && msg.event_type !== "ping") {
+          setWsEventsCount((n) => n + 1);
+        }
+      } catch {
+        // Ignore malformed frame
+      }
+    };
+    return () => {
+      ws.close();
+    };
+  }, [token, selectedWsId]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -329,6 +361,12 @@ export default function AIHarvestShell() {
           </div>
 
           <div className="flex items-center gap-2">
+            {token && selectedWsId && (
+              <StatusBadge
+                ok={wsConnected}
+                label={wsConnected ? `WS Live (${wsEventsCount})` : "WS Offline"}
+              />
+            )}
             <StatusBadge
               ok={!statusError && health?.status === "ok"}
               label={statusError ? "Backend Offline" : health ? "API Online" : "Checking"}

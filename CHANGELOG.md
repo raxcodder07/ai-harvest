@@ -2,6 +2,19 @@
 
 All notable changes to AI HARVEST are documented in this file.
 
+## [0.2.2-complete-wiring] - 2026-12-21
+
+### Added
+- `POST /api/v1/providers/import-env` to import configured `.env` provider keys into the encrypted Vault without ever exposing raw values.
+- `POST /api/v1/knowledge/ingest-pdf` using `pypdf` (validates `%PDF-` header, extracts up to 50 pages, hashes content).
+- `GET /api/v1/projects/{project_id}/files` (workspace-jailed read with SHA-256).
+- Wired full interactive controls across the Next.js UI: **Import from .env**, **Routing Decision Preview**, local model **Unload**, **Agents** enable/disable toggle, live **Browser Navigate & Screenshot**, **Wayland Clipboard**, **Project Inspect / Load / Save w/ Backup**, **PDF Upload**, and live authenticated **WebSocket `/ws/v1/events`** badge.
+- Added `tests/integration/test_complete_wiring.py`.
+
+### Verified
+- `uv run ruff check` — 0 errors; `uv run pytest -v` — **24 passed, 0 failed**.
+- `apps/frontend`: `npm run typecheck` and `npm run build` exited `0` (0 warnings).
+
 ## [0.2.1-install-completion] - 2026-12-21
 
 ### Added

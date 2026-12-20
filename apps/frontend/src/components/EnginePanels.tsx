@@ -39,6 +39,19 @@ export function EnginePanels({
   const [ingestUrl, setIngestUrl] = useState("");
 
   const [projName, setProjName] = useState("");
+  const [selectedProjId, setSelectedProjId] = useState<string | null>(null);
+  const [projInspect, setProjInspect] = useState<any>(null);
+  const [projFilePath, setProjFilePath] = useState("README.md");
+  const [projFileContent, setProjFileContent] = useState("");
+
+  const [browserUrl, setBrowserUrl] = useState("https://example.com");
+  const [browserShot, setBrowserShot] = useState(false);
+  const [browserResult, setBrowserResult] = useState<any>(null);
+  const [clipText, setClipText] = useState("");
+
+  const [routePrompt, setRoutePrompt] = useState("");
+  const [routeResult, setRouteResult] = useState<any>(null);
+
   const [integProvider, setIntegProvider] = useState("github");
   const [integDisplay, setIntegDisplay] = useState("GitHub");
   const [integToken, setIntegToken] = useState("");
@@ -250,7 +263,31 @@ export function EnginePanels({
         </form>
 
         <div className="rounded-xl border border-border bg-surface p-4">
-          <h3 className="mb-3 text-sm font-semibold text-white">Providers ({providers.length})</h3>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-white">Providers ({providers.length})</h3>
+            <div className="flex gap-2">
+              <button
+                onClick={async () => {
+                  try {
+                    const r: any = await requestJson(
+                      `/providers/import-env?workspace_id=${workspaceId}`,
+                      { method: "POST" },
+                      token,
+                    );
+                    onNotify(
+                      `Imported: ${r.imported.join(", ") || "none"} (skipped existing: ${r.skipped_existing.join(", ") || "none"})`,
+                    );
+                    await load();
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : "Env import failed.");
+                  }
+                }}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300"
+              >
+                Import from .env
+              </button>
+            </div>
+          </div>
           <div className="space-y-2 text-xs">
             {providers.length === 0 ? (
               <div className="text-gray-500">No providers registered yet.</div>
@@ -294,6 +331,45 @@ export function EnginePanels({
           </div>
         </div>
 
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!routePrompt.trim()) return;
+            try {
+              const r = await requestJson(
+                "/models/route/preview",
+                {
+                  method: "POST",
+                  body: JSON.stringify({ workspace_id: workspaceId, instruction: routePrompt }),
+                },
+                token,
+              );
+              setRouteResult(r);
+            } catch (err) {
+              onNotify(err instanceof Error ? err.message : "Routing preview failed.");
+            }
+          }}
+          className="space-y-2 rounded-xl border border-border bg-surface p-4 text-xs"
+        >
+          <div className="font-semibold text-white">Routing Decision Preview</div>
+          <div className="flex gap-2">
+            <input
+              value={routePrompt}
+              onChange={(e) => setRoutePrompt(e.target.value)}
+              placeholder="Test how ModelRouter selects a model for a prompt…"
+              className="flex-1 rounded-lg border border-border bg-panel px-3 py-2 text-white"
+            />
+            <button className="rounded-lg border border-sky-500/40 px-3 py-2 text-sky-300">
+              Preview Route
+            </button>
+          </div>
+          {routeResult && (
+            <pre className="overflow-x-auto rounded bg-panel p-2 text-[11px] text-gray-300">
+              {JSON.stringify(routeResult, null, 2)}
+            </pre>
+          )}
+        </form>
+
         <div className="rounded-xl border border-border bg-surface p-4">
           <h3 className="mb-3 text-sm font-semibold text-white">Model Catalog ({models.length})</h3>
           <div className="max-h-72 overflow-y-auto text-xs">
@@ -319,6 +395,17 @@ export function EnginePanels({
                       <td className="py-1.5 pr-3">{m.context_window}</td>
                       <td className="py-1.5 text-gray-400">
                         {[m.is_reasoning && "reasoning", m.is_coding && "coding", m.supports_tools && "tools"].filter(Boolean).join(", ") || "text"}
+                        {m.locality === "local" && (
+                          <button
+                            onClick={async () => {
+                              const r: any = await requestJson(`/models/${m.id}/unload`, { method: "POST" }, token);
+                              onNotify(`Unload ${m.model_key}: ${r.unloaded}`);
+                            }}
+                            className="ml-2 rounded border border-border px-1.5 py-0.5 text-[10px] text-gray-300"
+                          >
+                            Unload
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -339,7 +426,26 @@ export function EnginePanels({
           <div key={a.role} className="rounded-xl border border-border bg-surface p-4 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-white">{a.display_name}</span>
-              <span className="rounded bg-panel px-2 py-0.5 font-mono text-[10px] text-gray-400">{a.default_max_risk}</span>
+              <div className="flex items-center gap-2">
+                <span className="rounded bg-panel px-2 py-0.5 font-mono text-[10px] text-gray-400">{a.default_max_risk}</span>
+                <button
+                  onClick={async () => {
+                    await requestJson(
+                      `/agents/${a.role}?workspace_id=${workspaceId}`,
+                      { method: "PATCH", body: JSON.stringify({ is_enabled: !a.is_enabled }) },
+                      token,
+                    );
+                    await load();
+                  }}
+                  className={`rounded border px-2 py-0.5 text-[10px] ${
+                    a.is_enabled
+                      ? "border-emerald-500/40 text-emerald-300"
+                      : "border-border text-gray-500"
+                  }`}
+                >
+                  {a.is_enabled ? "enabled" : "disabled"}
+                </button>
+              </div>
             </div>
             <p className="mt-1.5 text-gray-400">{a.responsibility}</p>
             <div className="mt-2 text-gray-500">Tools: {a.allowed_tools.join(", ")}</div>
@@ -437,13 +543,93 @@ export function EnginePanels({
 
   if (tab === "browser") {
     return (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 text-xs text-gray-200">
-          {JSON.stringify(data?.browser ?? {}, null, 2)}
-        </pre>
-        <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 text-xs text-gray-200">
-          {JSON.stringify(data?.desktop ?? {}, null, 2)}
-        </pre>
+      <div className="space-y-4">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              const r = await requestJson(
+                "/browser/navigate",
+                {
+                  method: "POST",
+                  body: JSON.stringify({
+                    workspace_id: workspaceId,
+                    url: browserUrl,
+                    take_screenshot: browserShot,
+                  }),
+                },
+                token,
+              );
+              setBrowserResult(r);
+              onNotify(`Loaded ${browserUrl}`);
+            } catch (err) {
+              onNotify(err instanceof Error ? err.message : "Browser navigation failed.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-4 text-xs"
+        >
+          <input
+            value={browserUrl}
+            onChange={(e) => setBrowserUrl(e.target.value)}
+            placeholder="https://example.com"
+            className="flex-1 rounded-lg border border-border bg-panel px-3 py-2 text-white"
+          />
+          <label className="flex items-center gap-1.5 text-gray-300">
+            <input
+              type="checkbox"
+              checked={browserShot}
+              onChange={(e) => setBrowserShot(e.target.checked)}
+            />
+            Screenshot
+          </label>
+          <button
+            disabled={busy}
+            className="rounded-lg bg-sky-500 px-4 py-2 font-medium text-obsidian disabled:opacity-50"
+          >
+            {busy ? "Loading…" : "Navigate"}
+          </button>
+        </form>
+
+        {browserResult && (
+          <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 text-xs text-gray-200">
+            {JSON.stringify(browserResult, null, 2)}
+          </pre>
+        )}
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!clipText.trim()) return;
+            const r: any = await requestJson(
+              "/desktop/clipboard",
+              { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, text: clipText }) },
+              token,
+            );
+            onNotify(r.message);
+            setClipText("");
+          }}
+          className="flex gap-2 rounded-xl border border-border bg-surface p-4 text-xs"
+        >
+          <input
+            value={clipText}
+            onChange={(e) => setClipText(e.target.value)}
+            placeholder="Text to copy to Wayland clipboard (wl-copy)…"
+            className="flex-1 rounded-lg border border-border bg-panel px-3 py-2 text-white"
+          />
+          <button className="rounded-lg border border-border px-3 py-2 text-gray-200">Copy</button>
+        </form>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 text-xs text-gray-200">
+            {JSON.stringify(data?.browser ?? {}, null, 2)}
+          </pre>
+          <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 text-xs text-gray-200">
+            {JSON.stringify(data?.desktop ?? {}, null, 2)}
+          </pre>
+        </div>
       </div>
     );
   }
@@ -498,12 +684,83 @@ export function EnginePanels({
         </form>
         <div className="space-y-2 text-xs">
           {projects.map((p) => (
-            <div key={p.id} className="rounded-lg border border-border bg-surface p-3">
-              <div className="font-semibold text-white">{p.name}</div>
-              <div className="font-mono text-gray-500">{p.root_path}</div>
+            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3">
+              <div>
+                <div className="font-semibold text-white">{p.name}</div>
+                <div className="font-mono text-gray-500">{p.root_path}</div>
+              </div>
+              <button
+                onClick={async () => {
+                  setSelectedProjId(p.id);
+                  setProjInspect(await requestJson(`/projects/${p.id}/inspect`, {}, token));
+                }}
+                className="rounded border border-sky-500/40 px-2.5 py-1 text-sky-300"
+              >
+                Inspect
+              </button>
             </div>
           ))}
         </div>
+        {selectedProjId && (
+          <div className="space-y-3 rounded-xl border border-border bg-surface p-4 text-xs">
+            <div className="font-semibold text-white">
+              Project Files ({projInspect?.file_count_sampled ?? 0})
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={projFilePath}
+                onChange={(e) => setProjFilePath(e.target.value)}
+                placeholder="Relative file path (e.g. README.md)"
+                className="flex-1 rounded-lg border border-border bg-panel px-3 py-1.5 font-mono text-white"
+              />
+              <button
+                onClick={async () => {
+                  try {
+                    const r: any = await requestJson(
+                      `/projects/${selectedProjId}/files?rel_path=${encodeURIComponent(projFilePath)}`,
+                      {},
+                      token,
+                    );
+                    setProjFileContent(r.content);
+                    onNotify(`Loaded ${projFilePath} (${r.size_bytes} bytes)`);
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : "File read failed.");
+                  }
+                }}
+                className="rounded border border-border px-3 py-1.5 text-gray-200"
+              >
+                Load
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    const r: any = await requestJson(
+                      `/projects/${selectedProjId}/files`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({ rel_path: projFilePath, content: projFileContent }),
+                      },
+                      token,
+                    );
+                    onNotify(`Saved ${projFilePath} (backup: ${r.backup_path ? "yes" : "new file"})`);
+                    setProjInspect(await requestJson(`/projects/${selectedProjId}/inspect`, {}, token));
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : "File write failed.");
+                  }
+                }}
+                className="rounded bg-sky-500 px-3 py-1.5 font-medium text-obsidian"
+              >
+                Save w/ Backup
+              </button>
+            </div>
+            <textarea
+              rows={8}
+              value={projFileContent}
+              onChange={(e) => setProjFileContent(e.target.value)}
+              className="w-full rounded-lg border border-border bg-panel p-3 font-mono text-xs text-gray-100"
+            />
+          </div>
+        )}
       </div>
     );
   }
@@ -552,6 +809,40 @@ export function EnginePanels({
         >
           <input value={ingestUrl} onChange={(e) => setIngestUrl(e.target.value)} placeholder="https://… (SSRF-guarded URL ingest)" className="flex-1 rounded-lg border border-border bg-panel px-3 py-2 text-white" />
           <button className="rounded-lg border border-sky-500/40 px-3 py-2 text-sky-300">Ingest Source</button>
+          <label className="cursor-pointer rounded-lg border border-emerald-500/40 px-3 py-2 text-emerald-300">
+            Upload PDF
+            <input
+              type="file"
+              accept="application/pdf"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const buf = await file.arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                let binary = "";
+                for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+                try {
+                  const r: any = await requestJson(
+                    "/knowledge/ingest-pdf",
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        workspace_id: workspaceId,
+                        filename: file.name,
+                        content_base64: btoa(binary),
+                      }),
+                    },
+                    token,
+                  );
+                  onNotify(`Indexed PDF "${r.title}" (${r.pages} pages).`);
+                  await load();
+                } catch (err) {
+                  onNotify(err instanceof Error ? err.message : "PDF ingest failed.");
+                }
+              }}
+            />
+          </label>
         </form>
 
         <div className="grid gap-4 lg:grid-cols-2">

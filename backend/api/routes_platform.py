@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import re
 import secrets
 from datetime import UTC, datetime
@@ -65,6 +67,13 @@ class MemoryCreateRequest(BaseModel):
 class KnowledgeIngestRequest(BaseModel):
     workspace_id: str
     url: str = Field(min_length=8, max_length=1024)
+    project_id: str | None = None
+
+
+class PdfIngestRequest(BaseModel):
+    workspace_id: str
+    filename: str = Field(min_length=1, max_length=200)
+    content_base64: str = Field(min_length=4, max_length=7_000_000)
     project_id: str | None = None
 
 
@@ -230,6 +239,59 @@ async def ingest_knowledge_url(
         "confidence": src.confidence,
         "excerpt_preview": src.excerpt[:400],
         "citation_verified": check.passed,
+    }
+
+
+@router.post("/knowledge/ingest-pdf", status_code=status.HTTP_201_CREATED)
+async def ingest_knowledge_pdf(
+    payload: PdfIngestRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Parse an uploaded PDF (base64 JSON) with pypdf and index it in KnowledgeSources."""
+    await _require_membership(db, payload.workspace_id, principal.user.id)
+    try:
+        raw = base64.b64decode(payload.content_base64, validate=True)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "INVALID_BASE64", "message": "Invalid base64 PDF."}
+        ) from exc
+    if not raw.startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=400, detail={"code": "INVALID_PDF", "message": "File is not a valid PDF."}
+        )
+    try:
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(raw))
+        pages_text = [(page.extract_text() or "").strip() for page in reader.pages[:50]]
+        extracted = "\n\n".join(t for t in pages_text if t)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422, detail={"code": "PDF_PARSE_ERROR", "message": str(exc)}
+        ) from exc
+
+    sha256 = hashlib.sha256(raw).hexdigest()
+    src = KnowledgeSource(
+        workspace_id=payload.workspace_id,
+        project_id=payload.project_id,
+        title=Path(payload.filename).name[:280],
+        source_url=None,
+        source_kind="pdf",
+        content_hash=sha256,
+        excerpt=extracted[:4000],
+        confidence=0.85 if extracted else 0.3,
+        metadata_json={"pages": len(reader.pages), "chars_extracted": len(extracted)},
+    )
+    db.add(src)
+    await db.commit()
+    await db.refresh(src)
+    return {
+        "id": src.id,
+        "title": src.title,
+        "pages": len(reader.pages),
+        "content_hash": src.content_hash,
+        "excerpt_preview": src.excerpt[:400],
     }
 
 
@@ -432,6 +494,40 @@ async def inspect_project(
         )
     await _require_membership(db, proj.workspace_id, principal.user.id)
     return inspect_project_dir(proj.root_path)
+
+
+@router.get("/projects/{project_id}/files")
+async def read_project_file(
+    project_id: str,
+    rel_path: str = Query(..., min_length=1, max_length=300),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    res = await db.execute(select(ProjectRecord).where(ProjectRecord.id == project_id))
+    proj = res.scalar_one_or_none()
+    if proj is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "Project not found."}
+        )
+    await _require_membership(db, proj.workspace_id, principal.user.id)
+    root = Path(proj.root_path).resolve()
+    target = (root / rel_path).resolve()
+    if target != root and root not in target.parents:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "PATH_VIOLATION", "message": "Path escapes project root boundary."},
+        )
+    if not target.exists() or not target.is_file():
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "Project file not found."}
+        )
+    data = target.read_bytes()[:200000]
+    return {
+        "rel_path": rel_path,
+        "size_bytes": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "content": data.decode("utf-8", errors="replace"),
+    }
 
 
 @router.post("/projects/{project_id}/files")

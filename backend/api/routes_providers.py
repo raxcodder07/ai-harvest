@@ -237,6 +237,86 @@ async def create_provider(
     return await _serialize_provider(db, provider)
 
 
+@router.post("/providers/import-env")
+async def import_env_providers(
+    workspace_id: str = Query(...),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    settings: Settings = Depends(get_app_settings),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Import any configured provider keys from server .env into the encrypted Vault."""
+    ws, role = await _require_membership(db, workspace_id, principal.user.id)
+    if role not in {"owner", "admin"}:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "PERMISSION_DENIED", "message": "Owner or admin role required."},
+        )
+    env_candidates = [
+        ("NVIDIA NIM", "nvidia_nim", settings.nvidia_base_url, settings.nvidia_api_key),
+        ("OpenAI", "openai", DEFAULT_BASE_URLS["openai"], settings.openai_api_key),
+        ("Google Gemini", "gemini", DEFAULT_BASE_URLS["gemini"], settings.gemini_api_key),
+        (
+            "Anthropic Claude",
+            "anthropic",
+            DEFAULT_BASE_URLS["anthropic"],
+            settings.anthropic_api_key,
+        ),
+        ("DeepSeek", "deepseek", DEFAULT_BASE_URLS["deepseek"], settings.deepseek_api_key),
+        ("Mistral", "mistral", DEFAULT_BASE_URLS["mistral"], settings.mistral_api_key),
+    ]
+    vault = SecretVault(settings.ai_harvest_master_key)
+    imported: list[str] = []
+    skipped: list[str] = []
+
+    for name, ptype, url, key in env_candidates:
+        if not key or not key.strip():
+            continue
+        existing = await db.execute(
+            select(Provider.id).where(Provider.workspace_id == ws.id, Provider.name == name)
+        )
+        if existing.scalar_one_or_none() is not None:
+            skipped.append(name)
+            continue
+        ciphertext, hint = vault.encrypt(key.strip())
+        cred = SecretCredential(
+            workspace_id=ws.id,
+            name=f"provider:{ptype}",
+            kind="provider_api_key",
+            ciphertext=ciphertext,
+            masked_hint=hint,
+        )
+        db.add(cred)
+        await db.flush()
+        db.add(
+            Provider(
+                workspace_id=ws.id,
+                name=name,
+                provider_type=ptype,
+                locality="cloud",
+                base_url=url.rstrip("/"),
+                credential_id=cred.id,
+                is_enabled=True,
+                health_status="unknown",
+            )
+        )
+        imported.append(name)
+
+    if imported:
+        await write_audit_log(
+            db,
+            workspace_id=ws.id,
+            actor_type="user",
+            actor_id=principal.user.id,
+            action="provider.import_env",
+            resource=f"workspace:{ws.id}",
+            decision="allow",
+            params={"imported_providers": imported},
+            result_status="imported",
+        )
+        await db.commit()
+    return {"imported": imported, "skipped_existing": skipped}
+
+
 @router.get("/providers")
 async def list_providers(
     workspace_id: str = Query(...),
