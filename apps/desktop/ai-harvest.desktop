@@ -1,0 +1,17 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=AI HARVEST
+GenericName=Multi-Model AI Operating Environment
+Comment=One Platform. Multiple Intelligences. Unified Execution.
+Exec=/home/rax07/.gemini/antigravity/scratch/ai-harvest/scripts/launch-app.sh
+Icon=ai-harvest
+Terminal=false
+Categories=Development;Utility;Science;
+Keywords=AI;LLM;Agents;Orchestrator;Automation;
+StartupNotify=true
+Actions=Stop;
+
+[Desktop Action Stop]
+Name=Stop AI HARVEST Services
+Exec=/home/rax07/.gemini/antigravity/scratch/ai-harvest/scripts/stop-app.sh

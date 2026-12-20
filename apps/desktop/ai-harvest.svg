@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="AI HARVEST">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#090b0f"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#bg)" stroke="#1e293b" stroke-width="4"/>
+  <!-- Unified multi-layer orchestration diamond -->
+  <polygon points="64,24 100,44 64,64 28,44" fill="none" stroke="url(#accent)" stroke-width="6" stroke-linejoin="round"/>
+  <polyline points="28,64 64,84 100,64" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  <polyline points="28,84 64,104 100,84" fill="none" stroke="#34d399" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  <!-- Central intelligence node -->
+  <circle cx="64" cy="44" r="6" fill="#e0f2fe"/>
+</svg>
