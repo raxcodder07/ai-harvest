@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from backend import __version__
 from backend.api import (
+    routes_agents_terminal,
     routes_auth,
     routes_health,
     routes_providers,
@@ -24,10 +25,12 @@ from backend.api import (
 from backend.config import Settings, get_settings
 from backend.core.events import EventBus
 from backend.core.model_router.router import ModelRouter
+from backend.core.orchestration.orchestrator import Orchestrator
 from backend.core.task_manager.state_machine import TaskManager
 from backend.db import DatabaseManager
 from backend.monitoring.logging import configure_logging
 from backend.security.policy import PolicyEngine
+from backend.terminal.engine import TerminalEngine
 
 logger = logging.getLogger("ai_harvest.api")
 
@@ -43,6 +46,12 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     task_manager = TaskManager(event_bus)
     policy_engine = PolicyEngine()
     model_router = ModelRouter()
+    orchestrator = Orchestrator(
+        task_manager=task_manager,
+        event_bus=event_bus,
+        max_concurrency=resolved.max_concurrent_subtasks,
+    )
+    terminal_engine = TerminalEngine(resolved.ai_harvest_workspace_root)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -52,6 +61,8 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
         app.state.task_manager = task_manager
         app.state.policy_engine = policy_engine
         app.state.model_router = model_router
+        app.state.orchestrator = orchestrator
+        app.state.terminal_engine = terminal_engine
         if init_db_on_startup and resolved.is_sqlite:
             await db_manager.init_schema()
         async with db_manager.sessionmaker() as db:
@@ -90,6 +101,8 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     app.state.task_manager = task_manager
     app.state.policy_engine = policy_engine
     app.state.model_router = model_router
+    app.state.orchestrator = orchestrator
+    app.state.terminal_engine = terminal_engine
 
     app.add_middleware(
         CORSMiddleware,
@@ -156,6 +169,7 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     app.include_router(routes_workspaces.router, prefix="/api/v1")
     app.include_router(routes_tasks.router, prefix="/api/v1")
     app.include_router(routes_providers.router, prefix="/api/v1")
+    app.include_router(routes_agents_terminal.router, prefix="/api/v1")
     app.include_router(routes_ws.router)
     return app
 
