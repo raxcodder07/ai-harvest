@@ -1,0 +1,79 @@
+# ==============================================================================
+# AI HARVEST — Docker Compose Blueprint (`full` profile)
+# NOTE: Docker is NOT currently installed on the development laptop (6.2 GiB RAM).
+#       This file is a Phase 15 / production blueprint template.
+#       Use the native `lite` profile for local laptop development.
+# ==============================================================================
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ai_harvest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_harvest}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/schemas/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_harvest}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Uncomment once Dockerfiles are created in Milestones 1 & 15:
+  # backend:
+  #   build:
+  #     context: .
+  #     dockerfile: infrastructure/docker/backend.Dockerfile
+  #   env_file: .env
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #   ports:
+  #     - "127.0.0.1:8000:8000"
+  #
+  # worker:
+  #   build:
+  #     context: .
+  #     dockerfile: infrastructure/docker/backend.Dockerfile
+  #   command: ["celery", "-A", "backend.core.task_manager.celery_app", "worker", "--loglevel=info"]
+  #   env_file: .env
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #
+  # frontend:
+  #   build:
+  #     context: ./apps/frontend
+  #     dockerfile: ../../infrastructure/docker/frontend.Dockerfile
+  #   environment:
+  #     NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000/api/v1
+  #     NEXT_PUBLIC_WS_BASE_URL: ws://127.0.0.1:8000/ws/v1
+  #   ports:
+  #     - "127.0.0.1:3000:3000"
+
+volumes:
+  pgdata:
+  redisdata:
