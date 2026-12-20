@@ -32,43 +32,12 @@ export const ReadinessSchema = z.object({
 export const SystemResourcesSchema = z.object({
   timestamp: z.string(),
   profile: z.string(),
-  os: z.object({
-    system: z.string(),
-    release: z.string(),
-    machine: z.string(),
-    python_version: z.string(),
-  }),
-  cpu: z.object({
-    physical_cores: z.number(),
-    logical_cores: z.number(),
-    usage_percent: z.number(),
-  }),
-  memory: z.object({
-    total_mib: z.number(),
-    used_mib: z.number(),
-    available_mib: z.number(),
-    usage_percent: z.number(),
-  }),
-  swap: z.object({
-    total_mib: z.number(),
-    used_mib: z.number(),
-    free_mib: z.number(),
-    usage_percent: z.number(),
-  }),
-  disk: z.object({
-    mount: z.string(),
-    total_gib: z.number(),
-    used_gib: z.number(),
-    free_gib: z.number(),
-    usage_percent: z.number(),
-  }),
-  gpu: z.object({
-    cuda_available: z.boolean(),
-    rocm_available: z.boolean(),
-    dri_present: z.boolean(),
-    accelerated_inference: z.boolean(),
-    mode: z.string(),
-  }),
+  os: z.object({ system: z.string(), release: z.string(), machine: z.string(), python_version: z.string() }),
+  cpu: z.object({ physical_cores: z.number(), logical_cores: z.number(), usage_percent: z.number() }),
+  memory: z.object({ total_mib: z.number(), used_mib: z.number(), available_mib: z.number(), usage_percent: z.number() }),
+  swap: z.object({ total_mib: z.number(), used_mib: z.number(), free_mib: z.number(), usage_percent: z.number() }),
+  disk: z.object({ mount: z.string(), total_gib: z.number(), used_gib: z.number(), free_gib: z.number(), usage_percent: z.number() }),
+  gpu: z.object({ cuda_available: z.boolean(), rocm_available: z.boolean(), dri_present: z.boolean(), accelerated_inference: z.boolean(), mode: z.string() }),
   tools: z.record(z.boolean()),
   guards: z.object({
     min_free_ram_mib_for_browser: z.number(),
@@ -128,27 +97,20 @@ export type ReadinessData = z.infer<typeof ReadinessSchema>;
 export type SystemResourcesData = z.infer<typeof SystemResourcesSchema>;
 export type UserData = z.infer<typeof UserSchema>;
 export type WorkspaceData = z.infer<typeof WorkspaceSchema>;
-export type AuthResponseData = z.infer<typeof AuthResponseSchema>;
 export type AuditLogData = z.infer<typeof AuditLogSchema>;
 
-async function fetchJson<T>(
+export async function requestJson<T = unknown>(
   path: string,
-  schema: z.ZodType<T>,
   options: RequestInit = {},
   token?: string | null,
+  schema?: z.ZodType<T>,
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-    cache: "no-store",
-  });
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers, cache: "no-store" });
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const msg =
@@ -156,58 +118,24 @@ async function fetchJson<T>(
       (typeof body?.detail === "string" ? body.detail : `Request failed (${res.status})`);
     throw new Error(msg);
   }
-  return schema.parse(body);
+  return schema ? schema.parse(body) : (body as T);
 }
 
 export const api = {
-  getHealth: () => fetchJson("/health", HealthSchema),
-  getReadiness: () => fetchJson("/health/ready", ReadinessSchema),
-  getResources: () => fetchJson("/system/resources", SystemResourcesSchema),
-  register: (payload: {
-    email: string;
-    display_name: string;
-    password: string;
-    organization_name: string;
-  }) =>
-    fetchJson("/auth/register", AuthResponseSchema, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+  getHealth: () => requestJson("/health", {}, null, HealthSchema),
+  getReadiness: () => requestJson("/health/ready", {}, null, ReadinessSchema),
+  getResources: () => requestJson("/system/resources", {}, null, SystemResourcesSchema),
+  register: (payload: { email: string; display_name: string; password: string; organization_name: string }) =>
+    requestJson("/auth/register", { method: "POST", body: JSON.stringify(payload) }, null, AuthResponseSchema),
   login: (payload: { email: string; password: string }) =>
-    fetchJson("/auth/login", AuthResponseSchema, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  logout: (token: string) =>
-    fetchJson("/auth/logout", z.object({ status: z.string() }), { method: "POST" }, token),
-  me: (token: string) => fetchJson("/auth/me", UserSchema, {}, token),
-  listWorkspaces: (token: string) => fetchJson("/workspaces", z.array(WorkspaceSchema), {}, token),
-  createWorkspace: (
-    token: string,
-    payload: {
-      name: string;
-      execution_mode: string;
-      routing_mode: string;
-      privacy_policy: string;
-    },
-  ) =>
-    fetchJson(
-      "/workspaces",
-      WorkspaceSchema,
-      { method: "POST", body: JSON.stringify(payload) },
-      token,
-    ),
-  updatePolicy: (
-    token: string,
-    workspaceId: string,
-    payload: { execution_mode?: string; routing_mode?: string; privacy_policy?: string },
-  ) =>
-    fetchJson(
-      `/workspaces/${workspaceId}/policy`,
-      WorkspaceSchema,
-      { method: "PATCH", body: JSON.stringify(payload) },
-      token,
-    ),
+    requestJson("/auth/login", { method: "POST", body: JSON.stringify(payload) }, null, AuthResponseSchema),
+  logout: (token: string) => requestJson("/auth/logout", { method: "POST" }, token),
+  me: (token: string) => requestJson("/auth/me", {}, token, UserSchema),
+  listWorkspaces: (token: string) => requestJson("/workspaces", {}, token, z.array(WorkspaceSchema)),
+  createWorkspace: (token: string, payload: { name: string; execution_mode: string; routing_mode: string; privacy_policy: string }) =>
+    requestJson("/workspaces", { method: "POST", body: JSON.stringify(payload) }, token, WorkspaceSchema),
+  updatePolicy: (token: string, workspaceId: string, payload: { execution_mode?: string; routing_mode?: string; privacy_policy?: string }) =>
+    requestJson(`/workspaces/${workspaceId}/policy`, { method: "PATCH", body: JSON.stringify(payload) }, token, WorkspaceSchema),
   listAuditLogs: (token: string, workspaceId: string) =>
-    fetchJson(`/workspaces/${workspaceId}/audit-logs?limit=25`, z.array(AuditLogSchema), {}, token),
+    requestJson(`/workspaces/${workspaceId}/audit-logs?limit=25`, {}, token, z.array(AuditLogSchema)),
 };

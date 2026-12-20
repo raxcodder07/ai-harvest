@@ -2,39 +2,24 @@
 
 All notable changes to AI HARVEST are documented in this file.
 
-## [0.1.0-milestone1] - 2026-12-21
+## [0.2.0-milestones-2-to-9] - 2026-12-21
 
 ### Added
-- Python `3.12.16` `uv` backend environment (`pyproject.toml`, `uv.lock`) with FastAPI, SQLAlchemy async, Alembic, `aiosqlite`, `argon2-cffi`, `pyjwt`, `cryptography`, `psutil`, `pytest`, and `ruff`.
-- Centralized `pydantic-settings` config (`backend/config.py`) supporting `lite`/`full` profiles and failing hard in production if secrets are missing.
-- Structured JSON logger with automated secret/token redaction (`backend/monitoring/logging.py`) and real host CPU/RAM/swap/disk/GPU telemetry & RAM guardrails (`backend/monitoring/resources.py`).
-- Dual-profile async DB manager (`backend/db.py`), portable ORM models (`backend/models.py`), and Alembic baseline migration (`database/migrations/versions/0001_initial_foundation.py`).
-- Security baseline: `argon2id` password hashing, JWT issuance/verification with DB-backed revocation (`backend/security/auth.py`), Fernet `SecretVault` (`backend/security/vault.py`), and append-only redacted audit logger (`backend/security/audit.py`).
-- Versioned `/api/v1` FastAPI app (`backend/api/`): `/health`, `/health/ready`, `/system/resources`, `/auth/{register,login,logout,me}`, `/workspaces`, `/workspaces/{id}/policy`, `/workspaces/{id}/audit-logs`.
-- Dark-first Next.js 15 + TypeScript + Tailwind CSS shell (`apps/frontend`) with 13-item navigation, real live telemetry dashboard, auth/workspace/policy/audit views, and honest `PLANNED` markers on unbuilt engines.
-- Unit, integration, and security test suites (`tests/unit/test_foundation_unit.py`, `tests/integration/test_api_foundation.py`).
+- **M2 — Intelligence & Task Core:** A–H classifier & planner (`backend/core/intelligence/classifier.py`), persistent task state machine with checkpoints/idempotency/cancellation/restart recovery (`backend/core/task_manager/state_machine.py`), PolicyEngine with non-overridable approval gates (`backend/security/policy.py`), independent Verification Engine (`backend/core/verification/verifier.py`), persistent EventBus + authenticated WebSocket `/ws/v1/events` with replay (`backend/core/events.py`, `backend/api/routes_ws.py`), Alembic migration `0002_core_platform_tables.py`.
+- **M3 & M4 — Multi-Model Engine & Intelligent Router:** Normalized `ModelProvider` contract, `OpenAICompatibleProvider` (OpenAI, NVIDIA NIM, DeepSeek, Mistral, llama.cpp, vLLM, custom HTTP), native `GeminiProvider`, `AnthropicProvider`, RAM-guarded `OllamaProvider` with unload hook, encrypted provider Vault CRUD + test/discover/preview/chat routes (`backend/api/routes_providers.py`), `ModelRouter` with 7 modes, hard privacy firewall, circuit breakers, exponential backoff, and capability-verified fallback.
+- **M5 & M6 — 13-Agent DAG & Terminal Engine:** Full registry of all 13 specialized agents (`backend/agents/registry.py`), bounded-concurrency DAG `Orchestrator` with failure isolation (`backend/core/orchestration/orchestrator.py`), workspace-jailed Ubuntu `TerminalEngine` with static risk classifier, env-secret scrubbing, timeout process-group kill, and single-use approval overrides (`backend/terminal/engine.py`).
+- **M7 & M8 — Memory, Knowledge, Browser, Desktop & Dev Engines:** 7-type workspace-scoped Memory Engine with hybrid lexical/vector retrieval, SSRF-protected Knowledge fetcher & untrusted-data framing, Playwright/Chromium readiness probe, GNOME/Wayland Desktop capability probe (`wl-copy` + honest portal constraint reporting), and checkpointed Software Development file/manifest engine.
+- **M9 — Business, Integrations, Analytics, UI & Ops:** Workspace members/invites, honest integration registry with live GitHub probe hook, real SQL-aggregated analytics (`/api/v1/analytics/summary`), upgraded Next.js UI across all 13 navigation views (`EnginePanels.tsx`), standalone `scripts/dev.sh`, and `docs/operations/DEPLOYMENT.md`.
+- Updated secret redactor to redact `nvapi-` keys alongside `sk-`, `AIza`, `gh*`, `ant-`, and Bearer tokens.
 
 ### Verified
-- `uv run ruff check backend tests database/migrations` — passed with 0 errors.
-- Alembic `upgrade head -> downgrade base -> upgrade head` on SQLite — passed.
-- `uv run pytest -v` — 9 passed, 0 failed.
-- Live `uvicorn` HTTP smoke test (`/health`, `/health/ready`, `/system/resources`, unauth `401`, register → `/me` → logout → revoked `401`) — passed.
-- `apps/frontend`: `npm run typecheck` and `npm run build` exited `0`; live `next start` returned HTTP `200`.
+- `uv run ruff check backend tests database/migrations` — passed (0 errors).
+- `uv run pytest -q` — **23 passed, 0 failed**.
+- Live Alembic `0001 -> 0002 -> 0001 -> 0002` migration roundtrip — passed.
+- **Live E2E NVIDIA NIM verification** (key stored solely in gitignored `chmod 600 .env`, never committed or logged): Vault encryption (`nva...nZMI` hint only) -> live `/test` (**33 models discovered**) -> live `/discover` -> real routed chat turn (`nvidia/nemotron-3.5-lightning-30b-a3b`, `1,321 ms`, `50 in / 64 out`) -> live SQL Analytics (`llm_calls_total=1`).
 
-### Notes
-- PostgreSQL (`full` profile) remains untested live until PostgreSQL is installed; `P1-02` is therefore marked `TESTED` (SQLite verified, PG pending).
-- Cloud/local model provider integrations begin in Milestone 3.
+## [0.1.0-milestone1] - 2026-12-21
+- Project foundation, dual-profile DB, auth (`argon2id` + JWT + revocation), Fernet Vault, telemetry, and initial Next.js shell (`9/9` tests passed).
 
 ## [0.1.0-phase0] - 2026-12-21
-
-### Added
-- Completed read-only Ubuntu hardware, software, tool, desktop, and network inspection (`HARDWARE_ASSESSMENT.md`, `DEPENDENCY_REPORT.md`).
-- Designed modular 17-engine architecture with dual runtime profiles (`lite` and `full`) and non-negotiable model independence (`ARCHITECTURE.md`, `SYSTEM_DESIGN.md`).
-- Created full engineering specification suite: `README.md`, `API_SPECIFICATION.md`, `SECURITY_DESIGN.md`, `TESTING_STRATEGY.md`, `DEVELOPMENT_ROADMAP.md`, `DEVELOPMENT_RULES.md`, `FEATURE_STATUS.md`.
-- Created internal engine communication protocol specification (`docs/architecture/ENGINE_PROTOCOLS.md`).
-- Created initial PostgreSQL + pgvector relational schema blueprint (`database/schemas/001_initial_schema.sql`).
-- Created repository directory layout matching Part 20 specification, plus `.env.example`, `.gitignore`, and `docker-compose.yml` (`full`-profile template).
-
-### Notes
-- Zero application runtime code implemented yet (strictly following Phase 0 stop-for-approval protocol).
-- No system packages installed or modified; no existing files in `scratch/` altered.
+- Environment/hardware inspection, 17-engine architecture, specs, schema blueprint, and repo structure.

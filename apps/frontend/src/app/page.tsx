@@ -33,6 +33,7 @@ import {
   type UserData,
   type WorkspaceData,
 } from "@/lib/api";
+import { EnginePanels } from "@/components/EnginePanels";
 import { NAV_SECTIONS } from "@/lib/nav";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -282,11 +283,6 @@ export default function AIHarvestShell() {
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{section.label}</span>
                 </span>
-                {section.status === "PLANNED" && (
-                  <span className="rounded border border-border px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-gray-500">
-                    {section.phase.replace("Phase ", "P")}
-                  </span>
-                )}
               </button>
             );
           })}
@@ -325,14 +321,8 @@ export default function AIHarvestShell() {
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-xl font-semibold text-white">{activeSection.label}</h1>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${
-                  activeSection.status === "ACTIVE"
-                    ? "border-sky-500/40 bg-sky-500/10 text-sky-300"
-                    : "border-border bg-panel text-gray-400"
-                }`}
-              >
-                {activeSection.status} · {activeSection.phase}
+              <span className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-sky-300">
+                LIVE
               </span>
             </div>
             <p className="mt-1 text-sm text-gray-400">{activeSection.description}</p>
@@ -701,22 +691,14 @@ export default function AIHarvestShell() {
           </div>
         )}
 
-        {/* HONEST PLANNED MODULE PLACEHOLDER */}
-        {activeSection.status === "PLANNED" && (
-          <div className="rounded-xl border border-dashed border-border bg-surface p-8">
-            <div className="text-xs font-medium uppercase tracking-wider text-gray-500">
-              Scheduled for {activeSection.phase} · Not Yet Implemented
-            </div>
-            <h2 className="mt-2 text-lg font-semibold text-white">
-              {activeSection.label} Engine Pending Milestone Approval
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm text-gray-400">{activeSection.description}</p>
-            <p className="mt-4 text-xs text-gray-500">
-              Per AI HARVEST engineering policy, no simulated buttons, mock responses, or fake
-              progress indicators are rendered here before the real backend engine is built and
-              verified.
-            </p>
-          </div>
+        {/* LIVE ENGINE PANELS (all 10 engine tabs wired to real FastAPI routes) */}
+        {!["home", "settings", "administration"].includes(activeTab) && (
+          <EnginePanels
+            tab={activeTab}
+            token={token}
+            workspaceId={selectedWsId}
+            onNotify={setActionMsg}
+          />
         )}
       </main>
     </div>

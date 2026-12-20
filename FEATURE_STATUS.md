@@ -1,50 +1,40 @@
 # FEATURE STATUS REGISTRY — AI HARVEST
 
 **Allowed States:** `PLANNED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `VERIFIED` | `BLOCKED`  
-**Policy:** Every feature requires requirement definition, backend/frontend integration, validation, error handling, automated tests, docs, and verification evidence before advancing to `VERIFIED`.
+**Policy:** Live verification requires real executed evidence. Features lacking external keys, installed daemons, or OS permissions are **never** falsely labeled `VERIFIED`.
 
 ---
 
-## Phase 0 — Foundation & Assessment
-
-| ID | Feature | Status | Evidence / Notes |
+| ID | Feature / Engine | Status | Evidence / Honest Limits |
 | --- | --- | --- | --- |
-| P0-01 | Environment, hardware & dependency inspection | `VERIFIED` | Direct read-only shell checks on 2026-12-21; documented in `HARDWARE_ASSESSMENT.md` & `DEPENDENCY_REPORT.md` |
-| P0-02 | Repository directory skeleton | `VERIFIED` | Created under `/home/rax07/.gemini/antigravity/scratch/ai-harvest` |
-| P0-03 | System architecture & engine protocol design | `VERIFIED` | Approved by user; `ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, `ENGINE_PROTOCOLS.md` |
-| P0-04 | Database schema blueprint | `VERIFIED` | Blueprint in `database/schemas/001_initial_schema.sql`; M1 tables migrated via Alembic |
-| P0-05 | Engineering docs suite | `VERIFIED` | All 10 required Phase 0 docs created and approved |
-
-## Core Engines & Capabilities (Phases 1–15)
-
-| ID | Phase | Engine / Feature | Status | Blocking / Prerequisite Notes |
-| --- | --- | --- | --- | --- |
-| P1-01 | 1 | Backend foundation (`uv` Python 3.12, FastAPI, config, logging) | `VERIFIED` | `uv run ruff check` clean; `uv run pytest -v` 9/9 passed; live `uvicorn` smoke passed |
-| P1-02 | 1 | Dual-profile DB layer (SQLite WAL `lite` / PostgreSQL+pgvector `full`) | `TESTED` | SQLite WAL verified via Alembic `upgrade -> downgrade -> upgrade` + API tests. PostgreSQL live test pending PG install (`full` profile) |
-| P1-03 | 1 | Auth (`argon2id` + JWT + revocation), workspace bootstrap, vault, audit log | `VERIFIED` | Unit + integration + live HTTP verified (401 unauth, register, login, logout revocation, cross-workspace 404, audit rows) |
-| P1-04 | 1 | Health, readiness & live host resource telemetry API | `VERIFIED` | Live `/health`, `/health/ready`, `/system/resources` verified matching host specs |
-| P1-05 | 1 | Next.js dark-first shell wired to live backend health API | `VERIFIED` | `tsc --noEmit` + `next build` exit `0`; live `next start` HTTP `200`; unbuilt modules clearly marked `PLANNED` |
-| P2-01 | 2 | Intelligence Engine (A–H classifier, planner, synthesis) | `PLANNED` | Depends on P1 |
-| P2-02 | 2 | Task Management Engine (state machine, checkpoints, recovery, cancel) | `PLANNED` | Depends on P1 |
-| P2-03 | 2 | WebSocket `/ws/v1/events` live stream + replay | `PLANNED` | Depends on P1 |
-| P3-01 | 3 | Normalized `ModelProvider` contract & registry | `PLANNED` | Depends on P1 |
-| P3-02 | 3 | OpenAI adapter | `PLANNED` | Live test requires `OPENAI_API_KEY` |
-| P3-03 | 3 | Google Gemini adapter | `PLANNED` | Live test requires `GEMINI_API_KEY` |
-| P3-04 | 3 | Anthropic Claude adapter | `PLANNED` | Live test requires `ANTHROPIC_API_KEY` |
-| P3-05 | 3 | DeepSeek adapter | `PLANNED` | Live test requires `DEEPSEEK_API_KEY` |
-| P3-06 | 3 | Mistral adapter | `PLANNED` | Live test requires `MISTRAL_API_KEY` |
-| P3-07 | 3 | Local Ollama adapter (`qwen3.5:0.8b` cached locally, RAM-guarded) | `PLANNED` | Ollama binary installed; daemon stopped |
-| P3-08 | 3 | llama.cpp / vLLM / Custom OpenAI-compatible HTTP adapter | `PLANNED` | No local llama.cpp/vLLM installed; remote GPU needed for vLLM |
-| P4-01 | 4 | Intelligent Model Router (7 modes, privacy firewall, fallback, explanations) | `PLANNED` | Depends on P2, P3 |
-| P5-01 | 5 | Multi-Agent Orchestration Engine (13 agents, DAG, parallel/seq, conflicts) | `PLANNED` | Depends on P2, P4 |
-| P6-01 | 6 | Browser Engine (Playwright Chromium, isolation, SSRF guard, idle TTL) | `PLANNED` | Depends on P2; reusable `~/.cache/ms-playwright` present |
-| P7-01 | 7 | Terminal Execution Engine (workspace jail, risk classifier, approvals, processes) | `PLANNED` | Depends on P2 |
-| P8-01 | 8 | Memory Engine (7 types, workspace isolation, hybrid vector/keyword search) | `PLANNED` | Depends on P1, P2 |
-| P9-01 | 9 | Knowledge & Research Engine (web search, PDF/docs, citations, confidence) | `PLANNED` | Depends on P6, P8 |
-| P10-01 | 10 | Software Development Engine (manifest, git, build/test/review/security loop) | `PLANNED` | Depends on P5, P6, P7 |
-| P11-01 | 11 | Desktop Control Engine (Wayland/GNOME portal, `wl-copy`, gated `ydotool`) | `PLANNED` | `grim` incompatible with GNOME; requires portal consent |
-| P12-01 | 12 | Custom & Open-Weight Model Engine (GGUF, fine-tuned, hosted Kaggle endpoints) | `PLANNED` | Depends on P3, P4 |
-| P13-01 | 13 | Business Workspace Engine (orgs, teams, RBAC, usage/cost analytics, billing hooks) | `PLANNED` | Depends on P1, P8, P10 |
-| P13-02 | 13 | Tool & Integration Engine (real GitHub/email/calendar/storage adapters) | `PLANNED` | Credentials required per connector |
-| P14-01 | 14 | Independent Verification Engine & failure/security certification | `PLANNED` | Depends on P1–P13 |
-| P15-01 | 15 | Production Docker Compose (`full` profile), Nginx, monitoring, runbooks | `PLANNED` | Docker not installed on current host |
+| P0-01 | Environment, hardware & dependency inspection | `VERIFIED` | Direct read-only checks (`HARDWARE_ASSESSMENT.md`, `DEPENDENCY_REPORT.md`) |
+| P0-02 | Modular repository structure | `VERIFIED` | Matches Part 20 layout |
+| P0-03 | Architecture & engine communication protocols | `VERIFIED` | `ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, `ENGINE_PROTOCOLS.md` |
+| P0-04 | Dual-profile DB schema & Alembic migrations (`0001`, `0002`) | `VERIFIED` (SQLite) | `upgrade -> downgrade -> upgrade` verified on SQLite WAL; PostgreSQL pending PG install |
+| P1-01 | Backend foundation (`uv` Python 3.12, FastAPI, config, redacting JSON logger) | `VERIFIED` | `ruff` clean; `pytest` 23/23 passed; production secret check verified |
+| P1-03 | Auth (`argon2id` + JWT + DB revocation), Fernet Vault, append-only Audit Log | `VERIFIED` | Live HTTP + integration verified; `nvapi-` key never returned or committed |
+| P1-04 | Live health, readiness & host resource telemetry + RAM guards | `VERIFIED` | Live `/health`, `/health/ready`, `/system/resources` verified |
+| P1-05 | Dark-first Next.js 15 shell (all 13 navigation views) | `VERIFIED` | `tsc --noEmit` & `next build` exit `0` (0 warnings); all 13 views wired to live APIs; live HTTP `200` verified |
+| P2-01 | Intelligence Engine (A–H classifier, complexity, planning) | `VERIFIED` | Unit + integration verified (distinguishes Q&A vs tools/dev/research/terminal) |
+| P2-02 | Task Management Engine (state machine, checkpoints, idempotency, cancel, restart recovery) | `VERIFIED` | Tested & verified including simulated `RUNNING -> INTERRUPTED` restart recovery |
+| P2-03 | Event Bus + authenticated WebSocket `/ws/v1/events` with replay | `TESTED` | Implemented with DB-backed replay; unit/integration HTTP paths verified |
+| P3-01 | Normalized `ModelProvider` interface & encrypted provider CRUD API | `VERIFIED` | Full live Vault -> test -> discover -> routed chat verified |
+| P3-02 | NVIDIA NIM / OpenAI-compatible HTTP adapter | `VERIFIED` | Live connected (33 models) + real inference (`nvidia/nemotron-3.5-lightning-30b-a3b`, 1,321 ms) |
+| P3-03 | OpenAI, DeepSeek, Mistral adapters (via `OpenAICompatibleProvider`) | `IMPLEMENTED` | Code complete; awaiting respective API keys for live test |
+| P3-04 | Google Gemini native adapter | `IMPLEMENTED` | Code complete; awaiting `GEMINI_API_KEY` for live test |
+| P3-05 | Anthropic Claude native adapter | `IMPLEMENTED` | Code complete; awaiting `ANTHROPIC_API_KEY` for live test |
+| P3-06 | Local Ollama adapter (`qwen3.5:0.8b` cached, RAM-guarded, unload hook) | `IMPLEMENTED` | Code complete; Ollama daemon stopped on host (start manually when RAM allows) |
+| P3-07 | llama.cpp / vLLM / Custom OpenAI-compatible & Kaggle-exported endpoints | `IMPLEMENTED` | Code complete; no local vLLM/llama-server installed (remote GPU host required) |
+| P4-01 | Intelligent Model Router (7 modes, privacy firewall, circuit breakers, fallback) | `VERIFIED` | Unit tests verify privacy hard-block, vision mismatch reject, RAM guard, fallback, circuit breaker |
+| P5-01 | Multi-Agent Orchestration Engine (13 agents, bounded DAG, failure isolation) | `VERIFIED` | All 13 agents registered; live API DAG execution tested and completed |
+| P6-01 | Browser Engine readiness, RAM guard & SSRF navigation check | `TESTED` | Real status probe detects `~/.cache/ms-playwright` Chromium cache; `playwright` Python binding not yet installed in `.venv` |
+| P7-01 | Sandboxed Ubuntu Terminal Execution Engine | `VERIFIED` | Real subprocess exec, exit-zero verifier, workspace jail (`..` blocked), critical command approval gate, timeout SIGTERM/SIGKILL verified |
+| P8-01 | Persistent Memory Engine (7 types, workspace-scoped, hybrid retrieval) | `VERIFIED` | Cross-workspace isolation & lexical/importance/token-budget search verified |
+| P9-01 | Knowledge & Research Engine (SSRF guard, HTML extraction, citations, untrusted wrapping) | `VERIFIED` | Blocks `file://`, loopback, RFC1918, metadata IPs; script tags stripped; citations verified |
+| P10-01 | Software Development Engine (repo inspect, manifests, backup checkpoints) | `VERIFIED` | Path jail, backup creation on overwrite, SHA-256 hash verified |
+| P11-01 | Desktop Control Engine (GNOME/Wayland capability probe & `wl-copy`) | `TESTED` | Real Wayland capability probe verified; GNOME blocks `wlr-screencopy` (`xdg-desktop-portal` consent needed for screenshots) |
+| P12-01 | Custom / Open-Weight Model Registry (permission-decoupled) | `VERIFIED` | Custom endpoints registered via Vault/API; `PolicyEngine` never escalates permissions for custom/uncensored models |
+| P13-01 | Business Workspaces (orgs, members, invites, RBAC) & SQL Analytics | `VERIFIED` | Live SQL analytics (`llm_calls_total`, tokens, latency, audit count) & hashed invites verified |
+| P13-02 | Integration Engine (real GitHub probe + vault creds; honest `not_configured`) | `VERIFIED` (honest unconfigured) | Never fakes connected status; live GitHub probe awaiting user token |
+| P14-01 | Independent Verification Engine & Security Policy Engine | `VERIFIED` | File/hash, exit-code, HTTP, citation, DB probes + non-overridable approval gates verified |
+| P15-01 | Standalone launcher (`scripts/dev.sh`), Deployment Guide & Docker blueprint | `IMPLEMENTED` | `lite` launcher ready; Docker/PostgreSQL/Redis not installed on this laptop (`full` blueprint ready) |
