@@ -10,7 +10,7 @@
 | P0-01 | Environment, hardware & dependency inspection | `VERIFIED` | Direct read-only checks (`HARDWARE_ASSESSMENT.md`, `DEPENDENCY_REPORT.md`) |
 | P0-02 | Modular repository structure | `VERIFIED` | Matches Part 20 layout |
 | P0-03 | Architecture & engine communication protocols | `VERIFIED` | `ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, `ENGINE_PROTOCOLS.md` |
-| P0-04 | Dual-profile DB schema & Alembic migrations (`0001`, `0002`) | `VERIFIED` (SQLite) | `data/ai_harvest.db` migrated (`312K`); `asyncpg` & `pgvector` Python extras installed; PostgreSQL server pending optional `sudo` install |
+| P0-04 | Dual-profile DB schema & Alembic migrations (`0001`, `0002`) | `VERIFIED` (SQLite) | `data/ai_harvest.db` migrated (`312K`); `PostgreSQL 18.7` service active on `:5432` + `asyncpg`/`pgvector` installed (`lite` default; `full` DB role not yet configured) |
 | P1-01 | Backend foundation (`uv` Python 3.12, FastAPI, config, redacting JSON logger) | `VERIFIED` | `ruff` clean; `pytest` 23/23 passed; production secret check verified |
 | P1-03 | Auth (`argon2id` + JWT + DB revocation), Fernet Vault, append-only Audit Log | `VERIFIED` | Live HTTP + integration verified; `nvapi-` key never returned or committed |
 | P1-04 | Live health, readiness & host resource telemetry + RAM guards | `VERIFIED` | Live `/health`, `/health/ready`, `/system/resources` verified |
@@ -32,9 +32,9 @@
 | P8-01 | Persistent Memory Engine (7 types, workspace-scoped, hybrid retrieval) | `VERIFIED` | Cross-workspace isolation & lexical/importance/token-budget search verified |
 | P9-01 | Knowledge & Research Engine (SSRF guard, HTML extraction, citations, untrusted wrapping) | `VERIFIED` | Blocks `file://`, loopback, RFC1918, metadata IPs; script tags stripped; citations verified |
 | P10-01 | Software Development Engine (repo inspect, manifests, backup checkpoints) | `VERIFIED` | Path jail, backup creation on overwrite, SHA-256 hash verified |
-| P11-01 | Desktop Control Engine (GNOME/Wayland capability probe & `wl-copy`) | `TESTED` | Real Wayland capability probe verified; GNOME blocks `wlr-screencopy` (`xdg-desktop-portal` consent needed for screenshots) |
+| P11-01 | Desktop Control Engine (GNOME/Wayland capability probe, `wl-copy`, `wl-paste`) | `TESTED` | Real probe verified `wl_copy=True`, `wl_paste=True`, `ydotool=True`, `gdbus=True`; GNOME blocks `wlr-screencopy` (`xdg-desktop-portal` consent needed for screenshots) |
 | P12-01 | Custom / Open-Weight Model Registry (permission-decoupled) | `VERIFIED` | Custom endpoints registered via Vault/API; `PolicyEngine` never escalates permissions for custom/uncensored models |
 | P13-01 | Business Workspaces (orgs, members, invites, RBAC) & SQL Analytics | `VERIFIED` | Live SQL analytics (`llm_calls_total`, tokens, latency, audit count) & hashed invites verified |
 | P13-02 | Integration Engine (real GitHub probe + vault creds; honest `not_configured`) | `VERIFIED` (honest unconfigured) | Never fakes connected status; live GitHub probe awaiting user token |
 | P14-01 | Independent Verification Engine & Security Policy Engine | `VERIFIED` | File/hash, exit-code, HTTP, citation, DB probes + non-overridable approval gates verified |
-| P15-01 | Standalone launcher (`scripts/dev.sh`), Deployment Guide & Docker blueprint | `IMPLEMENTED` | `lite` launcher ready; Docker/PostgreSQL/Redis not installed on this laptop (`full` blueprint ready) |
+| P15-01 | Standalone launcher (`scripts/dev.sh`), Deployment Guide, Docker & host services | `TESTED` | `Docker 29.1.3`, `Compose 2.40.3`, `PostgreSQL 18.7`, `Redis 8.0.5` installed & active; non-root `docker` group & PG app database role remain optional setup |

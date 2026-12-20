@@ -2,6 +2,17 @@
 
 All notable changes to AI HARVEST are documented in this file.
 
+## [0.2.3-system-services-verified] - 2026-12-21
+
+### Verified
+- Host system services installed and verified live by AI HARVEST telemetry & `DesktopEngine`:
+  - `Docker 29.1.3` + `Docker Compose 2.40.3+ds1-0ubuntu1` (active & enabled; non-sudo access requires `docker` group).
+  - `PostgreSQL 18.7` (active & enabled; `/var/run/postgresql:5432 - accepting connections`).
+  - `Redis 8.0.5` (active & enabled; `redis-cli ping` → `PONG`).
+  - `wl-clipboard 2.2.1` (`wl-copy=True`, `wl-paste=True`).
+- Host RAM after enabling all three daemons: `2.0 GiB` available / `6.2 GiB` total (`152 GiB` free disk).
+- Updated `DEPENDENCY_REPORT.md` and `FEATURE_STATUS.md`.
+
 ## [0.2.2-complete-wiring] - 2026-12-21
 
 ### Added

@@ -33,9 +33,10 @@
 
 | Tool / Service | Current State | Impact | Mitigation / Action Required |
 | --- | --- | --- | --- |
-| `docker` / `docker-compose` / `podman` | **NOT installed** | Cannot run `docker-compose.yml` locally yet | Optional install later; Phase 1–7 work natively via `uv` + `npm` |
-| `postgresql` (`psql`) + `pgvector` | **NOT installed** | Production DB engine unavailable locally | Use SQLAlchemy/Alembic repository abstraction supporting SQLite WAL (`lite`) and PostgreSQL+pgvector (`full`) |
-| `redis-server` | **NOT installed** | Redis/Celery broker unavailable locally | Use persistent DB-backed asyncio worker in `lite`; Redis+Celery in `full` |
+| `docker` / `docker-compose` (Compose v2) | **Installed & Active** | `Docker 29.1.3`, `Compose 2.40.3` (enabled). Add user to `docker` group + re-login for non-sudo access |
+| `postgresql` (`psql`) | **Installed & Active** | `PostgreSQL 18.7` accepting connections on `:5432`. (`asyncpg` + `pgvector` Python extras installed) |
+| `redis-server` | **Installed & Active** | `Redis 8.0.5` responding `PONG` |
+| `wl-copy` / `wl-paste` | **Installed** | `wl-clipboard 2.2.1` (Wayland clipboard ready) |
 | `nginx` | **NOT installed** | Reverse proxy not present locally | Not needed for localhost dev; documented for production deployment |
 | `llama-server` / `llama-cli` / `vllm` | **NOT installed** | No direct llama.cpp/vLLM binary locally | Adapters remain implemented via OpenAI-compatible HTTP endpoints; no local vLLM possible without GPU |
 | `nvidia-smi` / `rocm-smi` | **NOT installed** | No GPU acceleration | CPU-only local fallback + cloud-first routing |
