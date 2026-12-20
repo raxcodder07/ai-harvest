@@ -6,8 +6,8 @@ Development follows controlled, verified phases (0–15). No phase begins before
 
 | Phase | Milestone | Key Deliverables | Primary Dependencies | Status |
 | --- | --- | --- | --- | --- |
-| **0** | **Inspection, Architecture & Repo Setup** | Environment/hardware/dependency reports, architecture, API/security/testing specs, repo tree, schema blueprint, protocol spec | None | **IN_PROGRESS (Awaiting Approval)** |
-| **1** | **Project Foundation** | `uv` Python 3.12 env, FastAPI skeleton, SQLite WAL (`lite`) + Alembic migration base (PG-ready), config/env loader, structured logging with secret redaction, `/api/v1/health` & `/health/ready`, `/system/resources`, Next.js dark-first shell connecting to live backend, baseline pytest + ruff | Phase 0 approval | PLANNED |
+| **0** | **Inspection, Architecture & Repo Setup** | Environment/hardware/dependency reports, architecture, API/security/testing specs, repo tree, schema blueprint, protocol spec | None | **VERIFIED** |
+| **1** | **Project Foundation** | `uv` Python 3.12 env, FastAPI skeleton, SQLite WAL (`lite`) + Alembic migration base (PG-ready), config/env loader, structured logging with secret redaction, `/api/v1/health` & `/health/ready`, `/system/resources`, Next.js dark-first shell connecting to live backend, baseline pytest + ruff | Phase 0 approval | **VERIFIED (lite profile)** |
 | **2** | **Intelligence Core & Task Planning** | Intent classifier (`A–H`), execution plan builder, persistent task state machine, checkpoints, cancellation, basic approval queue, WebSocket `/ws/v1/events` live updates, UI workspace wired to real backend tasks | Phase 1 | PLANNED |
 | **3** | **Cloud & Local Provider Integrations** | `ModelProvider` contract, encrypted secret vault, OpenAI, Gemini, Anthropic, DeepSeek, Mistral, and Local (`Ollama` w/ `qwen3.5:0.8b`, `llama.cpp`, `vLLM`/OpenAI-compatible) adapters, live connection test, discovery, streaming, usage/latency tracking, RAM guard | Phase 1 | PLANNED |
 | **4** | **Intelligent Model Router** | Capability matching, 7 routing modes (`auto`, `manual`, `cost`, `performance`, `privacy`, `local`, `collab`), privacy firewall, circuit breakers, capability-verified fallback, transparent routing explanations | Phases 2, 3 | PLANNED |
@@ -37,10 +37,10 @@ Once approved, **Milestone 1 (Project Foundation)** will implement **only**:
 7. Automated tests (`tests/unit`, `tests/integration`) + `ruff` lint passing.
 
 ### Milestone 1 Acceptance Criteria
-- [ ] `uv run pytest` passes with `0` failures and real output recorded.
-- [ ] `uvicorn` starts cleanly, `GET /api/v1/health` and `GET /api/v1/health/ready` return HTTP `200` with real DB & RAM checks.
-- [ ] Auth flow (register → login → `/me` → unauthenticated rejection `401`) verified end-to-end.
-- [ ] `GET /api/v1/system/resources` reports real host RAM/CPU/disk matching OS tools.
-- [ ] Next.js app builds (`npm run build` exit `0`) and renders real backend health status.
-- [ ] No secrets committed; `.gitignore` and `.env.example` intact; `FEATURE_STATUS.md` and `CHANGELOG.md` updated.
-- [ ] Git commit created for stable Milestone 1 baseline.
+- [x] `uv run pytest` passes with `0` failures and real output recorded (9/9 passed).
+- [x] `uvicorn` starts cleanly, `GET /api/v1/health` and `GET /api/v1/health/ready` return HTTP `200` with real DB & RAM checks.
+- [x] Auth flow (register → login → `/me` → unauthenticated rejection `401` → logout revocation `401`) verified end-to-end.
+- [x] `GET /api/v1/system/resources` reports real host RAM/CPU/disk matching OS tools.
+- [x] Next.js app builds (`npm run build` exit `0`) and renders real backend health status.
+- [x] No secrets committed; `.gitignore` and `.env.example` intact; `FEATURE_STATUS.md` and `CHANGELOG.md` updated.
+- [x] Git commit created for stable Milestone 1 baseline.

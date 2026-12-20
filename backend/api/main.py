@@ -1,0 +1,129 @@
+"""FastAPI application factory for AI HARVEST."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from backend import __version__
+from backend.api import routes_auth, routes_health, routes_workspaces
+from backend.config import Settings, get_settings
+from backend.db import DatabaseManager
+from backend.monitoring.logging import configure_logging
+
+logger = logging.getLogger("ai_harvest.api")
+
+
+def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = True) -> FastAPI:
+    """Build and configure an independent AI HARVEST FastAPI application instance."""
+    resolved = settings or get_settings()
+    resolved.resolve_secrets()
+    configure_logging(resolved.ai_harvest_log_level)
+
+    db_manager = DatabaseManager(resolved)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+        app.state.settings = resolved
+        app.state.db_manager = db_manager
+        if init_db_on_startup and resolved.is_sqlite:
+            await db_manager.init_schema()
+        logger.info(
+            "AI HARVEST backend started",
+            extra={
+                "extra_data": {
+                    "version": __version__,
+                    "profile": resolved.ai_harvest_profile,
+                    "env": resolved.ai_harvest_env,
+                }
+            },
+        )
+        try:
+            yield
+        finally:
+            await db_manager.dispose()
+            logger.info("AI HARVEST backend stopped")
+
+    app = FastAPI(
+        title="AI HARVEST API",
+        version=__version__,
+        description="Unified Multi-Model Autonomous AI Operating Environment",
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved
+    app.state.db_manager = db_manager
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
+    )
+
+    @app.middleware("http")
+    async def request_id_middleware(request: Request, call_next):
+        req_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:16]}"
+        request.state.request_id = req_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+        req_id = getattr(request.state, "request_id", "unknown")
+        if isinstance(exc.detail, dict):
+            code = str(exc.detail.get("code", "HTTP_ERROR"))
+            message = str(exc.detail.get("message", "Request failed."))
+            details = dict(exc.detail.get("details", {}))
+            retryable = bool(exc.detail.get("retryable", False))
+        else:
+            code = "HTTP_ERROR"
+            message = str(exc.detail)
+            details = {}
+            retryable = False
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": {
+                    "code": code,
+                    "message": message,
+                    "retryable": retryable,
+                    "details": details,
+                    "request_id": req_id,
+                }
+            },
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        req_id = getattr(request.state, "request_id", "unknown")
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Request validation failed.",
+                    "retryable": False,
+                    "details": {"issues": exc.errors()},
+                    "request_id": req_id,
+                }
+            },
+        )
+
+    app.include_router(routes_health.router, prefix="/api/v1")
+    app.include_router(routes_auth.router, prefix="/api/v1")
+    app.include_router(routes_workspaces.router, prefix="/api/v1")
+    return app
+
+
+app = create_app()

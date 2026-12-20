@@ -11,19 +11,19 @@
 | --- | --- | --- | --- |
 | P0-01 | Environment, hardware & dependency inspection | `VERIFIED` | Direct read-only shell checks on 2026-12-21; documented in `HARDWARE_ASSESSMENT.md` & `DEPENDENCY_REPORT.md` |
 | P0-02 | Repository directory skeleton | `VERIFIED` | Created under `/home/rax07/.gemini/antigravity/scratch/ai-harvest` |
-| P0-03 | System architecture & engine protocol design | `IMPLEMENTED` | Awaiting user architecture review & approval (`ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, `ENGINE_PROTOCOLS.md`) |
-| P0-04 | Database schema blueprint | `IMPLEMENTED` | Blueprint SQL in `database/schemas/001_initial_schema.sql` (not yet migrated) |
-| P0-05 | Engineering docs suite | `IMPLEMENTED` | All 10 required Phase 0 docs created; awaiting review |
+| P0-03 | System architecture & engine protocol design | `VERIFIED` | Approved by user; `ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, `ENGINE_PROTOCOLS.md` |
+| P0-04 | Database schema blueprint | `VERIFIED` | Blueprint in `database/schemas/001_initial_schema.sql`; M1 tables migrated via Alembic |
+| P0-05 | Engineering docs suite | `VERIFIED` | All 10 required Phase 0 docs created and approved |
 
 ## Core Engines & Capabilities (Phases 1–15)
 
 | ID | Phase | Engine / Feature | Status | Blocking / Prerequisite Notes |
 | --- | --- | --- | --- | --- |
-| P1-01 | 1 | Backend foundation (`uv` Python 3.12, FastAPI, config, logging) | `PLANNED` | Awaiting Phase 0 approval |
-| P1-02 | 1 | Dual-profile DB layer (SQLite WAL `lite` / PostgreSQL+pgvector `full`) | `PLANNED` | `postgresql` not installed locally (`lite` ready) |
-| P1-03 | 1 | Auth (`argon2id` + JWT), workspace bootstrap, encrypted vault base, audit log | `PLANNED` | Awaiting Phase 0 approval |
-| P1-04 | 1 | Health, readiness & live host resource telemetry API | `PLANNED` | Awaiting Phase 0 approval |
-| P1-05 | 1 | Next.js dark-first shell wired to live backend health API | `PLANNED` | Awaiting Phase 0 approval |
+| P1-01 | 1 | Backend foundation (`uv` Python 3.12, FastAPI, config, logging) | `VERIFIED` | `uv run ruff check` clean; `uv run pytest -v` 9/9 passed; live `uvicorn` smoke passed |
+| P1-02 | 1 | Dual-profile DB layer (SQLite WAL `lite` / PostgreSQL+pgvector `full`) | `TESTED` | SQLite WAL verified via Alembic `upgrade -> downgrade -> upgrade` + API tests. PostgreSQL live test pending PG install (`full` profile) |
+| P1-03 | 1 | Auth (`argon2id` + JWT + revocation), workspace bootstrap, vault, audit log | `VERIFIED` | Unit + integration + live HTTP verified (401 unauth, register, login, logout revocation, cross-workspace 404, audit rows) |
+| P1-04 | 1 | Health, readiness & live host resource telemetry API | `VERIFIED` | Live `/health`, `/health/ready`, `/system/resources` verified matching host specs |
+| P1-05 | 1 | Next.js dark-first shell wired to live backend health API | `VERIFIED` | `tsc --noEmit` + `next build` exit `0`; live `next start` HTTP `200`; unbuilt modules clearly marked `PLANNED` |
 | P2-01 | 2 | Intelligence Engine (A–H classifier, planner, synthesis) | `PLANNED` | Depends on P1 |
 | P2-02 | 2 | Task Management Engine (state machine, checkpoints, recovery, cancel) | `PLANNED` | Depends on P1 |
 | P2-03 | 2 | WebSocket `/ws/v1/events` live stream + replay | `PLANNED` | Depends on P1 |
