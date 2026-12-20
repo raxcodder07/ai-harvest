@@ -91,6 +91,12 @@ class InviteMemberRequest(BaseModel):
     role: str = Field(default="member", pattern="^(admin|member|viewer)$")
 
 
+class BrowserNavigateRequest(BaseModel):
+    workspace_id: str
+    url: str = Field(min_length=8, max_length=1024)
+    take_screenshot: bool = False
+
+
 class ClipboardRequest(BaseModel):
     workspace_id: str
     text: str = Field(min_length=1, max_length=20000)
@@ -265,6 +271,52 @@ async def browser_status(
 ) -> dict[str, Any]:
     engine: BrowserEngine = request.app.state.browser_engine
     return engine.status()
+
+
+@router.post("/browser/navigate")
+async def browser_navigate(
+    payload: BrowserNavigateRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    ws, _role = await _require_membership(db, payload.workspace_id, principal.user.id)
+    engine: BrowserEngine = request.app.state.browser_engine
+    try:
+        result = await engine.navigate_and_extract(
+            url=payload.url,
+            workspace_id=ws.id,
+            take_screenshot=payload.take_screenshot,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "SSRF_BLOCKED", "message": str(exc)}
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503, detail={"code": "RESOURCE_EXHAUSTED", "message": str(exc)}
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail={"code": "BROWSER_ERROR", "message": str(exc)}
+        ) from exc
+
+    await write_audit_log(
+        db,
+        workspace_id=ws.id,
+        actor_type="user",
+        actor_id=principal.user.id,
+        action="browser.navigate",
+        resource=result["url"][:255],
+        decision="allow",
+        params={
+            "status_code": result["status_code"],
+            "screenshot": bool(result["screenshot_path"]),
+        },
+        result_status="ok",
+    )
+    await db.commit()
+    return result
 
 
 @router.get("/desktop/capabilities")

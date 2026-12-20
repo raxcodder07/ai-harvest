@@ -2,6 +2,19 @@
 
 All notable changes to AI HARVEST are documented in this file.
 
+## [0.2.1-install-completion] - 2026-12-21
+
+### Added
+- Installed Python extras into `.venv` via `uv sync --extra dev --extra postgres --extra browser --extra documents`: `asyncpg 0.32.0`, `pgvector 0.5.1`, `playwright 1.66.1`, `pypdf 6.21.4` (zero PyTorch/heavy ML libs).
+- Upgraded `backend/browser/engine.py` with live isolated Playwright/Chromium navigation, extraction, and optional PNG screenshots reusing cached `~/.cache/ms-playwright/chromium-1260` binary, guarded by RAM threshold and SSRF validation.
+- Added `POST /api/v1/browser/navigate` route in `backend/api/routes_platform.py`.
+- Initialized local SQLite WAL database `data/ai_harvest.db` via `alembic upgrade head`.
+
+### Verified
+- Live headless Chromium navigation to `https://example.com/` (HTTP `200`, title `Example Domain`, real PNG screenshot written & cleaned up).
+- Live Ollama `/api/tags` probe confirmed `qwen3.5:0.8b` (`1,322,069,277` bytes) discoverable (daemon stopped cleanly afterward).
+- `uv run ruff check` — 0 errors; `uv run pytest -q` — **23 passed, 0 failed**.
+
 ## [0.2.0-milestones-2-to-9] - 2026-12-21
 
 ### Added
