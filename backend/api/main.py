@@ -13,10 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend import __version__
-from backend.api import routes_auth, routes_health, routes_workspaces
+from backend.api import routes_auth, routes_health, routes_tasks, routes_workspaces, routes_ws
 from backend.config import Settings, get_settings
+from backend.core.events import EventBus
+from backend.core.task_manager.state_machine import TaskManager
 from backend.db import DatabaseManager
 from backend.monitoring.logging import configure_logging
+from backend.security.policy import PolicyEngine
 
 logger = logging.getLogger("ai_harvest.api")
 
@@ -28,13 +31,27 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     configure_logging(resolved.ai_harvest_log_level)
 
     db_manager = DatabaseManager(resolved)
+    event_bus = EventBus()
+    task_manager = TaskManager(event_bus)
+    policy_engine = PolicyEngine()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         app.state.settings = resolved
         app.state.db_manager = db_manager
+        app.state.event_bus = event_bus
+        app.state.task_manager = task_manager
+        app.state.policy_engine = policy_engine
         if init_db_on_startup and resolved.is_sqlite:
             await db_manager.init_schema()
+        async with db_manager.sessionmaker() as db:
+            recovered = await task_manager.recover_interrupted_on_startup(db)
+            if recovered:
+                await db.commit()
+                logger.warning(
+                    "Recovered interrupted tasks after restart",
+                    extra={"extra_data": {"task_ids": recovered}},
+                )
         logger.info(
             "AI HARVEST backend started",
             extra={
@@ -59,6 +76,9 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     )
     app.state.settings = resolved
     app.state.db_manager = db_manager
+    app.state.event_bus = event_bus
+    app.state.task_manager = task_manager
+    app.state.policy_engine = policy_engine
 
     app.add_middleware(
         CORSMiddleware,
@@ -123,6 +143,8 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     app.include_router(routes_health.router, prefix="/api/v1")
     app.include_router(routes_auth.router, prefix="/api/v1")
     app.include_router(routes_workspaces.router, prefix="/api/v1")
+    app.include_router(routes_tasks.router, prefix="/api/v1")
+    app.include_router(routes_ws.router)
     return app
 
 

@@ -49,6 +49,7 @@ class DatabaseManager:
             )
 
             if self.settings.is_sqlite:
+
                 @event.listens_for(self._engine.sync_engine, "connect")
                 def _set_sqlite_pragmas(dbapi_conn: Any, _connection_record: Any) -> None:
                     cursor = dbapi_conn.cursor()

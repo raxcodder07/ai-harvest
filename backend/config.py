@@ -62,8 +62,19 @@ class Settings(BaseSettings):
     default_routing_mode: str = "auto"
     terminal_default_timeout_seconds: int = Field(default=60, ge=5, le=1800)
 
-    # Optional provider base URLs (no secrets embedded)
+    # Optional provider base URLs & env-imported keys (never logged or returned to UI)
     ollama_base_url: str = "http://127.0.0.1:11434"
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nvidia_api_key: str = ""
+    openai_api_key: str = ""
+    gemini_api_key: str = ""
+    anthropic_api_key: str = ""
+    deepseek_api_key: str = ""
+    mistral_api_key: str = ""
+    llama_cpp_base_url: str = ""
+    vllm_base_url: str = ""
+    custom_model_base_url: str = ""
+    custom_model_api_key: str = ""
 
     @field_validator("ai_harvest_master_key", mode="before")
     @classmethod
@@ -100,13 +111,11 @@ class Settings(BaseSettings):
 
     def resolve_secrets(self) -> None:
         """Ensure cryptographic keys are present; fail hard in production if missing."""
-        missing_master = (
-            not self.ai_harvest_master_key
-            or self.ai_harvest_master_key.startswith("CHANGE_ME")
+        missing_master = not self.ai_harvest_master_key or self.ai_harvest_master_key.startswith(
+            "CHANGE_ME"
         )
-        missing_jwt = (
-            not self.ai_harvest_jwt_secret
-            or self.ai_harvest_jwt_secret.startswith("CHANGE_ME")
+        missing_jwt = not self.ai_harvest_jwt_secret or self.ai_harvest_jwt_secret.startswith(
+            "CHANGE_ME"
         )
 
         if self.ai_harvest_env == "production" and (missing_master or missing_jwt):
