@@ -699,7 +699,7 @@ async def send_message(
     try:
         decision = model_router.select(candidates, req)
     except ProviderError as exc:
-        await db.commit()
+        await db.rollback()
         raise HTTPException(
             status_code=503,
             detail={"code": exc.code, "message": exc.message, "retryable": False},

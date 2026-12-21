@@ -423,6 +423,32 @@ export default function AIHarvestShell() {
                     <option value="multi_model_collaboration" className="bg-panel text-white">Multi-Model Collab</option>
                   </select>
                 </label>
+                <label
+                  className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
+                    selectedWs.privacy_policy === "cloud_allowed"
+                      ? "border-border bg-surface text-gray-400"
+                      : "border-amber-500/60 bg-amber-500/10 text-amber-200"
+                  }`}
+                >
+                  <span>Privacy</span>
+                  <select
+                    aria-label="Privacy Policy"
+                    title="local_only and strict_no_external hard-block all cloud AI providers"
+                    value={selectedWs.privacy_policy}
+                    onChange={(e) =>
+                      void handlePolicyUpdate(selectedWs.id, { privacy_policy: e.target.value })
+                    }
+                    className={`bg-transparent font-medium outline-none ${
+                      selectedWs.privacy_policy === "cloud_allowed"
+                        ? "text-gray-200"
+                        : "text-amber-300"
+                    }`}
+                  >
+                    <option value="cloud_allowed" className="bg-panel text-white">Cloud Allowed</option>
+                    <option value="local_only" className="bg-panel text-white">Local Only</option>
+                    <option value="strict_no_external" className="bg-panel text-white">Strict Local</option>
+                  </select>
+                </label>
               </>
             )}
             {token && selectedWsId && (
@@ -817,6 +843,12 @@ export default function AIHarvestShell() {
             workspaceId={selectedWsId}
             executionMode={selectedWs?.execution_mode}
             routingMode={selectedWs?.routing_mode}
+            privacyPolicy={selectedWs?.privacy_policy}
+            onAllowCloud={
+              selectedWs
+                ? () => void handlePolicyUpdate(selectedWs.id, { privacy_policy: "cloud_allowed" })
+                : undefined
+            }
             onNotify={setActionMsg}
             onNavigateTab={setActiveTab}
           />

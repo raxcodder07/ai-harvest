@@ -16,6 +16,8 @@ export function EnginePanels({
   workspaceId,
   executionMode,
   routingMode,
+  privacyPolicy,
+  onAllowCloud,
   onNotify,
   onNavigateTab,
 }: {
@@ -24,6 +26,8 @@ export function EnginePanels({
   workspaceId: string | null;
   executionMode?: string;
   routingMode?: string;
+  privacyPolicy?: string;
+  onAllowCloud?: () => void;
   onNotify: (msg: string) => void;
   onNavigateTab?: (tabId: string) => void;
 }) {
@@ -31,6 +35,7 @@ export function EnginePanels({
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [chatError, setChatError] = useState<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Inputs
@@ -240,6 +245,29 @@ export function EnginePanels({
           </span>
         </div>
 
+        {privacyPolicy && privacyPolicy !== "cloud_allowed" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+            <span>
+              Privacy policy is <strong>{privacyPolicy}</strong> — all cloud AI models (like NVIDIA
+              NIM) are blocked. Switch to <strong>Cloud Allowed</strong> or start a local Ollama
+              model.
+            </span>
+            {onAllowCloud && (
+              <button
+                type="button"
+                onClick={onAllowCloud}
+                className="rounded border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 font-medium text-amber-100 hover:bg-amber-500/30"
+              >
+                Switch to Cloud Allowed
+              </button>
+            )}
+          </div>
+        )}
+        {chatError && (
+          <div className="rounded-xl border border-rose-500/50 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
+            <strong>Error:</strong> {chatError}
+          </div>
+        )}
         <div
           ref={chatScrollRef}
           className="max-h-[28rem] space-y-3 overflow-y-auto rounded-xl border border-border bg-surface p-4"
@@ -360,6 +388,7 @@ export function EnginePanels({
             e.preventDefault();
             const text = chatInput.trim();
             if (!text || sending) return;
+            setChatError(null);
             // Optimistically clear input and render user bubble IMMEDIATELY (0ms perceived lag)
             setChatInput("");
             const tempId = `tmp_${Date.now()}`;
@@ -416,9 +445,11 @@ export function EnginePanels({
               );
               setMessages(await requestJson(`/conversations/${targetId}/messages`, {}, token));
             } catch (err) {
+              const msg = err instanceof Error ? err.message : "Message failed.";
               setMessages((prev) => prev.filter((m) => m.id !== tempId));
               setChatInput(text);
-              onNotify(err instanceof Error ? err.message : "Message failed.");
+              setChatError(msg);
+              onNotify(msg);
             } finally {
               setSending(false);
             }
