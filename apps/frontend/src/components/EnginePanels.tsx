@@ -28,6 +28,7 @@ export function EnginePanels({
   const [convId, setConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [chatInput, setChatInput] = useState("");
+  const [enableTools, setEnableTools] = useState(true);
 
   const [taskObjective, setTaskObjective] = useState("");
   const [termCmd, setTermCmd] = useState("echo AI_HARVEST_OK");
@@ -124,7 +125,7 @@ export function EnginePanels({
   if (tab === "workspace") {
     return (
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={async () => {
               const c: any = await requestJson(
@@ -140,6 +141,14 @@ export function EnginePanels({
           >
             New Conversation
           </button>
+          <label className="flex items-center gap-1.5 text-xs text-gray-300">
+            <input
+              type="checkbox"
+              checked={enableTools}
+              onChange={(e) => setEnableTools(e.target.checked)}
+            />
+            Agent tools (Terminal &amp; Browser)
+          </label>
           <span className="text-xs text-gray-500">
             Active: {convId ? convId.slice(0, 8) : "none"}
           </span>
@@ -159,6 +168,35 @@ export function EnginePanels({
                   {m.model_key && <span>{m.model_key} · {m.latency_ms ?? 0}ms</span>}
                 </div>
                 <div className="whitespace-pre-wrap">{m.content}</div>
+                {Array.isArray(m.routing?.tool_trace) && m.routing.tool_trace.length > 0 && (
+                  <div className="mt-2 space-y-1.5 border-t border-border/70 pt-2 text-[11px]">
+                    {m.routing.tool_trace.map((t: any, idx: number) => (
+                      <div key={idx} className="rounded border border-border bg-surface p-2 font-mono">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sky-300">
+                            {t.tool}({JSON.stringify(t.args)})
+                          </span>
+                          <span
+                            className={
+                              t.status === "ok"
+                                ? "text-emerald-400"
+                                : t.status === "approval_required"
+                                  ? "text-amber-300"
+                                  : "text-rose-400"
+                            }
+                          >
+                            {t.status} · {t.summary}
+                          </span>
+                        </div>
+                        {t.data?.stdout && (
+                          <pre className="mt-1 max-h-24 overflow-auto text-[10px] text-gray-400">
+                            {String(t.data.stdout).slice(0, 600)}
+                          </pre>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -182,11 +220,17 @@ export function EnginePanels({
               }
               const res: any = await requestJson(
                 `/conversations/${targetId}/messages`,
-                { method: "POST", body: JSON.stringify({ content: chatInput }) },
+                {
+                  method: "POST",
+                  body: JSON.stringify({ content: chatInput, enable_tools: enableTools }),
+                },
                 token,
               );
+              const toolCount = res.assistant_message.routing?.tool_trace?.length ?? 0;
               setChatInput("");
-              onNotify(`Routed to ${res.assistant_message.model_key} (${res.assistant_message.latency_ms}ms)`);
+              onNotify(
+                `Routed to ${res.assistant_message.model_key} (${res.assistant_message.latency_ms}ms${toolCount ? ` · ${toolCount} tool run(s)` : ""})`,
+              );
               setMessages(await requestJson(`/conversations/${targetId}/messages`, {}, token));
             } catch (err) {
               onNotify(err instanceof Error ? err.message : "Message failed.");

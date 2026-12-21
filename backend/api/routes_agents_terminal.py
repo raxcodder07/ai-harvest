@@ -21,6 +21,7 @@ from backend.api.routes_providers import _load_provider_key, load_workspace_cand
 from backend.api.routes_workspaces import _require_membership
 from backend.config import Settings
 from backend.core.model_router.router import ModelRouter, RoutingRequirements
+from backend.core.orchestration.agent_loop import run_agent_tool_loop
 from backend.core.orchestration.orchestrator import Orchestrator
 from backend.core.verification.verifier import persist_verification, verify_exit_zero
 from backend.models import AgentConfig, Task, TaskStep
@@ -28,6 +29,7 @@ from backend.providers.base import NormalizedMessage, NormalizedRequest, Provide
 from backend.providers.factory import build_provider_adapter
 from backend.security.policy import PolicyEngine
 from backend.terminal.engine import TerminalEngine, classify_command_risk
+from backend.tools.agent_tools import TOOL_SPEC_PROMPT
 
 router = APIRouter(tags=["agents-terminal"])
 
@@ -175,6 +177,40 @@ async def execute_task(
             f"Upstream step outputs: {dep_outputs}\n"
             "Produce a concise, factual structured handoff note. Never claim unexecuted actions."
         )
+        if step.agent_role in {"terminal", "browser", "research", "testing", "developer"}:
+            async with request.app.state.db_manager.sessionmaker() as tool_db:
+                resp, used, used_fb, tool_trace, pending_approvals = await run_agent_tool_loop(
+                    db=tool_db,
+                    workspace=ws,
+                    actor_id=step.agent_role,
+                    model_router=model_router,
+                    decision=decision,
+                    adapters={prov.id: adapter},
+                    messages=[
+                        NormalizedMessage(role="system", content=TOOL_SPEC_PROMPT),
+                        NormalizedMessage(role="user", content=prompt),
+                    ],
+                    policy=request.app.state.policy_engine,
+                    event_bus=request.app.state.event_bus,
+                    terminal_engine=request.app.state.terminal_engine,
+                    browser_engine=request.app.state.browser_engine,
+                    temperature=0.1,
+                    max_tokens=512,
+                    max_steps=3,
+                    task_id=cur_task.id,
+                    step_id=step.id,
+                )
+                await tool_db.commit()
+            return {
+                "agent_role": step.agent_role,
+                "model_key": used.model_key,
+                "used_fallback": used_fb,
+                "latency_ms": resp.latency_ms,
+                "tool_trace": tool_trace,
+                "pending_approvals": pending_approvals,
+                "output": resp.content,
+            }
+
         resp, used, used_fb, _ = await model_router.execute_with_fallback(
             decision,
             NormalizedRequest(

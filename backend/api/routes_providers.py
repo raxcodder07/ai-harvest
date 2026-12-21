@@ -26,6 +26,7 @@ from backend.core.model_router.router import (
     ModelRouter,
     RoutingRequirements,
 )
+from backend.core.orchestration.agent_loop import run_agent_tool_loop
 from backend.models import (
     Conversation,
     Message,
@@ -42,6 +43,7 @@ from backend.providers.factory import (
 )
 from backend.security.audit import write_audit_log
 from backend.security.vault import SecretVault
+from backend.tools.agent_tools import TOOL_SPEC_PROMPT
 
 router = APIRouter(tags=["providers"])
 
@@ -77,6 +79,7 @@ class SendMessageRequest(BaseModel):
     preferred_model_key: str | None = None
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     max_tokens: int = Field(default=1024, ge=32, le=8192)
+    enable_tools: bool = True
 
 
 def _get_router(request: Request) -> ModelRouter:
@@ -627,13 +630,14 @@ async def unload_local_model(
 async def send_message(
     conversation_id: str,
     payload: SendMessageRequest,
+    request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     settings: Settings = Depends(get_app_settings),
     db: AsyncSession = Depends(get_db),
     model_router: ModelRouter = Depends(_get_router),
     event_bus: EventBus = Depends(_get_event_bus),
 ) -> dict[str, Any]:
-    """Execute a real routed AI turn through Intelligence -> Router -> ProviderAdapter."""
+    """Execute a real routed AI turn with optional policy-gated terminal & browser tools."""
     conv_res = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
     conv = conv_res.scalar_one_or_none()
     if conv is None:
@@ -660,14 +664,14 @@ async def send_message(
         .limit(12)
     )
     history = list(reversed(hist_res.scalars().all()))
+    system_prompt = (
+        "You are AI HARVEST, a unified multi-model autonomous operating environment. "
+        "Be accurate, concise, and never fabricate tool executions."
+    )
+    if payload.enable_tools:
+        system_prompt = f"{system_prompt}\n\n{TOOL_SPEC_PROMPT}"
     norm_msgs = [
-        NormalizedMessage(
-            role="system",
-            content=(
-                "You are AI HARVEST, a unified multi-model autonomous operating environment. "
-                "Be accurate, concise, and never fabricate tool executions."
-            ),
-        ),
+        NormalizedMessage(role="system", content=system_prompt),
         *[
             NormalizedMessage(
                 role="assistant" if m.role == "assistant" else "user", content=m.content
@@ -725,17 +729,37 @@ async def send_message(
             settings=settings,
         )
 
+    tool_trace: list[dict[str, Any]] = []
+    pending_approvals: list[dict[str, Any]] = []
     try:
-        resp, used, used_fallback, attempts = await model_router.execute_with_fallback(
-            decision,
-            NormalizedRequest(
-                model_key=decision.selected.model_key,
+        if payload.enable_tools:
+            resp, used, used_fallback, tool_trace, pending_approvals = await run_agent_tool_loop(
+                db=db,
+                workspace=ws,
+                actor_id=principal.user.id,
+                model_router=model_router,
+                decision=decision,
+                adapters=adapters,
                 messages=norm_msgs,
+                policy=request.app.state.policy_engine,
+                event_bus=event_bus,
+                terminal_engine=request.app.state.terminal_engine,
+                browser_engine=request.app.state.browser_engine,
                 temperature=payload.temperature,
                 max_tokens=payload.max_tokens,
-            ),
-            adapters,
-        )
+            )
+            attempts = []
+        else:
+            resp, used, used_fallback, attempts = await model_router.execute_with_fallback(
+                decision,
+                NormalizedRequest(
+                    model_key=decision.selected.model_key,
+                    messages=norm_msgs,
+                    temperature=payload.temperature,
+                    max_tokens=payload.max_tokens,
+                ),
+                adapters,
+            )
     except ProviderError as exc:
         db.add(
             UsageRecord(
@@ -760,6 +784,8 @@ async def send_message(
         "reason": decision.reason,
         "used_fallback": used_fallback,
         "attempts": attempts,
+        "tool_trace": tool_trace,
+        "pending_approvals": pending_approvals,
     }
     asst_msg = Message(
         conversation_id=conv.id,
