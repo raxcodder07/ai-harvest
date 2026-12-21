@@ -31,7 +31,7 @@ from backend.api.routes_workspaces import _require_membership
 from backend.config import Settings
 from backend.core.model_router.router import ModelRouter, RoutingRequirements
 from backend.core.orchestration.agent_loop import run_agent_tool_loop
-from backend.models import Conversation, Message
+from backend.models import Conversation, Message, UsageRecord
 from backend.providers.base import NormalizedMessage, ProviderError
 from backend.providers.factory import build_provider_adapter
 from backend.security.audit import write_audit_log
@@ -487,6 +487,18 @@ async def run_agent_session_turn(
         latency_ms=resp.latency_ms,
     )
     db.add(asst)
+    db.add(
+        UsageRecord(
+            workspace_id=ws.id,
+            provider_id=used.provider_id,
+            model_key=used.model_key,
+            input_tokens=resp.input_tokens,
+            output_tokens=resp.output_tokens,
+            latency_ms=resp.latency_ms,
+            estimated_cost=0.0,
+            succeeded=True,
+        )
+    )
     conv.updated_at = datetime.now(UTC)
     await db.commit()
     return {

@@ -36,7 +36,8 @@ class CollabCompareRequest(BaseModel):
     prompt: str = Field(min_length=2, max_length=8000)
     model_keys: list[str] = Field(min_length=1, max_length=4)
     mode: str = Field(default="parallel", pattern="^(parallel|sequential_review)$")
-    max_tokens: int = Field(default=512, ge=32, le=2048)
+    synthesize: bool = True
+    max_tokens: int = Field(default=1536, ge=64, le=4096)
 
 
 class VisualBrowserOpenRequest(BaseModel):
@@ -189,6 +190,25 @@ async def collab_compare_models(
                 rev["role"] = "reviewer"
                 results.append(rev)
 
+    synthesis: dict[str, Any] | None = None
+    successful = [item for item in results if item["ok"] and item.get("content")]
+    if payload.synthesize and len(successful) >= 2:
+        syn_m, syn_p, syn_ad = prepared[0]
+        joined = "\n\n".join(
+            f"--- Agent {i + 1} ({item['model_key']}) ---\n{item['content']}"
+            for i, item in enumerate(successful)
+        )
+        syn_prompt = (
+            f"Original user request:\n{payload.prompt}\n\n"
+            f"Responses from {len(successful)} independent AI models:\n{joined}\n\n"
+            "Synthesize ONE accurate, concise, final answer combining the strongest points. "
+            "Explicitly flag any factual conflict between models. Do not fabricate anything."
+        )
+        syn_res = await _run_single(syn_m, syn_p, syn_ad, syn_prompt)
+        syn_res["role"] = "synthesizer"
+        synthesis = syn_res
+        results.append(syn_res)
+
     for item in results:
         db.add(
             UsageRecord(
@@ -203,7 +223,11 @@ async def collab_compare_models(
             )
         )
     await db.commit()
-    return {"mode": payload.mode, "responses": results}
+    return {
+        "mode": payload.mode,
+        "responses": [r for r in results if r.get("role") != "synthesizer"],
+        "synthesis": synthesis,
+    }
 
 
 @router.post("/browser/session/open")

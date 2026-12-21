@@ -436,18 +436,33 @@ export function EnginePanels({
           </button>
         </form>
         {collabResult && (
-          <div className="grid gap-3 md:grid-cols-2">
-            {collabResult.responses.map((r: any, idx: number) => (
-              <div key={idx} className="rounded-xl border border-border bg-surface p-3 text-xs">
-                <div className="mb-1 flex items-center justify-between text-gray-400">
-                  <span className="font-mono text-sky-300">{r.model_key}</span>
-                  <span>{r.role ?? collabResult.mode} · {r.latency_ms}ms</span>
+          <div className="space-y-3">
+            {collabResult.synthesis && (
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs">
+                <div className="mb-1 flex items-center justify-between text-emerald-300">
+                  <span className="font-semibold">Unified Synthesis ({collabResult.synthesis.model_key})</span>
+                  <span>{collabResult.synthesis.latency_ms}ms</span>
                 </div>
-                <div className="whitespace-pre-wrap text-gray-200">
-                  {r.ok ? r.content : `Error: ${r.error}`}
+                <div className="whitespace-pre-wrap text-gray-100">
+                  {collabResult.synthesis.ok
+                    ? collabResult.synthesis.content
+                    : `Error: ${collabResult.synthesis.error}`}
                 </div>
               </div>
-            ))}
+            )}
+            <div className="grid gap-3 md:grid-cols-2">
+              {collabResult.responses.map((r: any, idx: number) => (
+                <div key={idx} className="rounded-xl border border-border bg-surface p-3 text-xs">
+                  <div className="mb-1 flex items-center justify-between text-gray-400">
+                    <span className="font-mono text-sky-300">{r.model_key}</span>
+                    <span>{r.role ?? collabResult.mode} · {r.latency_ms}ms</span>
+                  </div>
+                  <div className="whitespace-pre-wrap text-gray-200">
+                    {r.ok ? r.content : `Error: ${r.error}`}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
