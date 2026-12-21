@@ -14,12 +14,16 @@ export function EnginePanels({
   tab,
   token,
   workspaceId,
+  executionMode,
+  routingMode,
   onNotify,
   onNavigateTab,
 }: {
   tab: string;
   token: string | null;
   workspaceId: string | null;
+  executionMode?: string;
+  routingMode?: string;
   onNotify: (msg: string) => void;
   onNavigateTab?: (tabId: string) => void;
 }) {
@@ -231,6 +235,8 @@ export function EnginePanels({
           )}
           <span className="text-xs text-gray-500">
             Active: {convId ? convId.slice(0, 8) : "none"}
+            {executionMode ? ` · ${executionMode}` : ""}
+            {routingMode ? ` · ${routingMode}` : ""}
           </span>
         </div>
 
@@ -398,7 +404,7 @@ export function EnginePanels({
                   body: JSON.stringify({
                     content: text,
                     enable_tools: enableTools,
-                    routing_mode: selectedModelKey ? "manual" : undefined,
+                    routing_mode: selectedModelKey ? "manual" : routingMode || undefined,
                     preferred_model_key: selectedModelKey || undefined,
                   }),
                 },

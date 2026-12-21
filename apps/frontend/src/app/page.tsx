@@ -380,7 +380,51 @@ export default function AIHarvestShell() {
             <p className="mt-1 text-sm text-gray-400">{activeSection.description}</p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {token && selectedWs && (
+              <>
+                <label className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2 py-1 text-[11px] text-gray-400">
+                  <span>Mode</span>
+                  <select
+                    aria-label="Execution Mode"
+                    title="Controls autonomy & approval behavior (destructive/privileged actions always require approval)"
+                    value={selectedWs.execution_mode}
+                    onChange={(e) =>
+                      void handlePolicyUpdate(selectedWs.id, { execution_mode: e.target.value })
+                    }
+                    className="bg-transparent font-medium text-sky-300 outline-none"
+                  >
+                    <option value="read_only" className="bg-panel text-white">Read Only</option>
+                    <option value="approval_required" className="bg-panel text-white">Approval Required</option>
+                    <option value="developer" className="bg-panel text-white">Developer</option>
+                    <option value="local_only" className="bg-panel text-white">Local Only</option>
+                    <option value="cloud_enabled" className="bg-panel text-white">Cloud Enabled</option>
+                    <option value="auto" className="bg-panel text-white">Auto</option>
+                    <option value="autonomous" className="bg-panel text-white">Autonomous</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2 py-1 text-[11px] text-gray-400">
+                  <span>Route</span>
+                  <select
+                    aria-label="Routing Mode"
+                    title="Controls how AI HARVEST chooses models across providers"
+                    value={selectedWs.routing_mode}
+                    onChange={(e) =>
+                      void handlePolicyUpdate(selectedWs.id, { routing_mode: e.target.value })
+                    }
+                    className="bg-transparent font-medium text-emerald-300 outline-none"
+                  >
+                    <option value="auto" className="bg-panel text-white">Auto</option>
+                    <option value="manual" className="bg-panel text-white">Manual</option>
+                    <option value="cost_optimised" className="bg-panel text-white">Cost Optimised</option>
+                    <option value="performance_optimised" className="bg-panel text-white">Performance</option>
+                    <option value="privacy_first" className="bg-panel text-white">Privacy First</option>
+                    <option value="local_first" className="bg-panel text-white">Local First</option>
+                    <option value="multi_model_collaboration" className="bg-panel text-white">Multi-Model Collab</option>
+                  </select>
+                </label>
+              </>
+            )}
             {token && selectedWsId && (
               <StatusBadge
                 ok={wsConnected}
@@ -771,6 +815,8 @@ export default function AIHarvestShell() {
             tab={activeTab}
             token={token}
             workspaceId={selectedWsId}
+            executionMode={selectedWs?.execution_mode}
+            routingMode={selectedWs?.routing_mode}
             onNotify={setActionMsg}
             onNavigateTab={setActiveTab}
           />
