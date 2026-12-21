@@ -109,7 +109,7 @@ class TerminalEngine:
         start = time.monotonic()
         timed_out = False
 
-        # Scrub sensitive AI_HARVEST_* env vars from child shell environment
+        # Scrub sensitive API key env vars and ensure user-local bins are on PATH
         child_env = {
             k: v
             for k, v in os.environ.items()
@@ -127,11 +127,28 @@ class TerminalEngine:
                 )
             )
         }
+        home = Path.home()
+        extra_paths = [
+            str(home / ".local" / "bin"),
+            str(home / ".bun" / "bin"),
+            "/snap/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/bin",
+        ]
+        nvm_dir = home / ".nvm" / "versions" / "node"
+        if nvm_dir.exists():
+            node_bins = sorted(nvm_dir.glob("*/bin"), reverse=True)
+            if node_bins:
+                extra_paths.insert(1, str(node_bins[0]))
+        cur_parts = [p for p in child_env.get("PATH", "").split(os.pathsep) if p]
+        child_env["PATH"] = os.pathsep.join(dict.fromkeys([*extra_paths, *cur_parts]))
 
         proc = await asyncio.create_subprocess_shell(
             command,
             cwd=str(cwd),
             env=child_env,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             start_new_session=True,

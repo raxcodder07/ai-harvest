@@ -122,6 +122,9 @@ async def load_workspace_candidates(
     candidates: list[ModelCandidate] = []
     providers_by_id: dict[str, Provider] = {}
     for model, provider in res.all():
+        meta = model.metadata_json or {}
+        if meta.get("non_chat") is True:
+            continue
         providers_by_id[provider.id] = provider
         candidates.append(
             ModelCandidate(

@@ -160,3 +160,15 @@ async def test_circuit_breaker_and_fallback_execution() -> None:
     assert used_fb is True
     assert len(attempts) == 2
     assert cb.is_open("p1") is True
+
+
+def test_model_404_cooldown_skips_dead_model() -> None:
+    router = ModelRouter()
+    cands = [
+        _cand(provider_id="p1", model_key="dead-model", reasoning=True),
+        _cand(provider_id="p1", model_key="good-model", reasoning=False),
+    ]
+    router.mark_model_unavailable("p1", "dead-model")
+    dec = router.select(cands, RoutingRequirements(requires_reasoning=True))
+    assert dec.selected.model_key == "good-model"
+    assert any("404" in r["reason"] for r in dec.rejected_candidates)

@@ -102,6 +102,22 @@ class ModelRouter:
 
     def __init__(self, circuit_breaker: CircuitBreaker | None = None) -> None:
         self.breaker = circuit_breaker or CircuitBreaker()
+        self._model_cooldowns: dict[str, float] = {}
+
+    def mark_model_unavailable(
+        self, provider_id: str, model_key: str, *, ttl_seconds: float = 600.0
+    ) -> None:
+        self._model_cooldowns[f"{provider_id}:{model_key}"] = time.monotonic() + ttl_seconds
+
+    def is_model_cooled_down(self, provider_id: str, model_key: str) -> bool:
+        key = f"{provider_id}:{model_key}"
+        until = self._model_cooldowns.get(key)
+        if until is None:
+            return False
+        if time.monotonic() >= until:
+            self._model_cooldowns.pop(key, None)
+            return False
+        return True
 
     def select(
         self,
@@ -117,6 +133,11 @@ class ModelRouter:
                 continue
             if self.breaker.is_open(c.provider_id):
                 rejected.append({"model_key": c.model_key, "reason": "Circuit breaker open"})
+                continue
+            if self.is_model_cooled_down(c.provider_id, c.model_key):
+                rejected.append(
+                    {"model_key": c.model_key, "reason": "Model returned 404/unavailable recently"}
+                )
                 continue
             # Hard privacy firewall (NEVER fall back to cloud under local_only/strict)
             if (
@@ -270,6 +291,8 @@ class ModelRouter:
                             "message": exc.message[:200],
                         }
                     )
+                    if exc.status_code == 404:
+                        self.mark_model_unavailable(candidate.provider_id, candidate.model_key)
                     if exc.retryable:
                         self.breaker.record_failure(candidate.provider_id)
                         if attempt < max_retries_per_candidate:

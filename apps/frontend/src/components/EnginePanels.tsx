@@ -244,11 +244,21 @@ export function EnginePanels({
                             {t.status} · {t.summary}
                           </span>
                         </div>
-                        {t.data?.stdout && (
-                          <pre className="mt-1 max-h-24 overflow-auto text-[10px] text-gray-400">
-                            {String(t.data.stdout).slice(0, 600)}
+                        {t.data?.stdout ? (
+                          <pre className="mt-1 max-h-32 overflow-auto rounded bg-obsidian p-1.5 text-[10px] text-emerald-200">
+                            {String(t.data.stdout).slice(0, 1200)}
                           </pre>
-                        )}
+                        ) : null}
+                        {t.data?.stderr ? (
+                          <pre className="mt-1 max-h-24 overflow-auto rounded bg-obsidian p-1.5 text-[10px] text-rose-300">
+                            stderr: {String(t.data.stderr).slice(0, 800)}
+                          </pre>
+                        ) : null}
+                        {t.tool === "terminal.exec" && !t.data?.stdout && !t.data?.stderr && t.status !== "approval_required" ? (
+                          <div className="mt-1 text-[10px] text-gray-500">
+                            (command exited {t.data?.exit_code ?? "?"} with no stdout/stderr output)
+                          </div>
+                        ) : null}
                       </div>
                     ))}
                   </div>
