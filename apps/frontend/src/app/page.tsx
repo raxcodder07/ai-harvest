@@ -772,6 +772,7 @@ export default function AIHarvestShell() {
             token={token}
             workspaceId={selectedWsId}
             onNotify={setActionMsg}
+            onNavigateTab={setActiveTab}
           />
         )}
       </main>

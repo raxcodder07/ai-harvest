@@ -183,13 +183,15 @@ async def run_agent_tool_loop(
             )
 
         # Feed real execution result back into the conversation for observation & synthesis
+        # Strip large base64 image data before feeding JSON back to LLM (saves tokens & latency!)
+        llm_data = {k: v for k, v in outcome.data.items() if k != "screenshot_data_url"}
         working_messages.append(NormalizedMessage(role="assistant", content=resp.content))
         working_messages.append(
             NormalizedMessage(
                 role="user",
                 content=(
                     f"TOOL_RESULT ({outcome.tool}, status={outcome.status}):\n"
-                    f"{json.dumps(outcome.data, ensure_ascii=False)[:4500]}\n\n"
+                    f"{json.dumps(llm_data, ensure_ascii=False)[:4500]}\n\n"
                     "Now answer the user accurately based ONLY on this real tool result "
                     "(or call another tool if strictly necessary)."
                 ),

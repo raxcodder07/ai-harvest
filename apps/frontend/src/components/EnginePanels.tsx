@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AgentSessionsAndCliPanel,
   DesktopScreenshotPanel,
@@ -15,14 +15,19 @@ export function EnginePanels({
   token,
   workspaceId,
   onNotify,
+  onNavigateTab,
 }: {
   tab: string;
   token: string | null;
   workspaceId: string | null;
   onNotify: (msg: string) => void;
+  onNavigateTab?: (tabId: string) => void;
 }) {
   const [data, setData] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Inputs
   const [provName, setProvName] = useState("");
@@ -136,6 +141,25 @@ export function EnginePanels({
     void load();
   }, [load]);
 
+  // Live elapsed timer & smooth auto-scroll during chat/tool execution
+  useEffect(() => {
+    if (!sending) {
+      setElapsedSec(0);
+      return;
+    }
+    const start = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec((Date.now() - start) / 1000);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [sending]);
+
+  useEffect(() => {
+    if (tab === "workspace" && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [messages, sending, tab]);
+
   if (!token || !workspaceId) {
     return (
       <div className="rounded-xl border border-border bg-surface p-6 text-sm text-gray-300">
@@ -210,7 +234,10 @@ export function EnginePanels({
           </span>
         </div>
 
-        <div className="max-h-96 space-y-3 overflow-y-auto rounded-xl border border-border bg-surface p-4">
+        <div
+          ref={chatScrollRef}
+          className="max-h-[28rem] space-y-3 overflow-y-auto rounded-xl border border-border bg-surface p-4"
+        >
           {messages.length === 0 ? (
             <div className="text-xs text-gray-500">No messages yet. Start a conversation with a configured provider.</div>
           ) : (
@@ -259,6 +286,54 @@ export function EnginePanels({
                             (command exited {t.data?.exit_code ?? "?"} with no stdout/stderr output)
                           </div>
                         ) : null}
+                        {t.tool === "terminal.exec" && onNavigateTab ? (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateTab("terminal")}
+                            className="mt-1.5 rounded border border-border px-2 py-0.5 text-[10px] text-gray-300 hover:border-sky-500/50"
+                          >
+                            Open Interactive Terminal →
+                          </button>
+                        ) : null}
+                        {t.tool === "browser.navigate" && t.data?.url ? (
+                          <div className="mt-2 space-y-2 rounded border border-border bg-obsidian p-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <a
+                                href={t.data.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="truncate font-sans text-xs font-medium text-sky-300 hover:underline"
+                              >
+                                {t.data.title || t.data.url} ↗
+                              </a>
+                              {onNavigateTab ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setBrowserUrl(String(t.data.url));
+                                    onNavigateTab("browser");
+                                  }}
+                                  className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-300"
+                                >
+                                  Open in Browser Tab →
+                                </button>
+                              ) : null}
+                            </div>
+                            {t.data.text_preview ? (
+                              <div className="max-h-20 overflow-y-auto font-sans text-[11px] text-gray-400">
+                                {String(t.data.text_preview).slice(0, 400)}
+                              </div>
+                            ) : null}
+                            {t.data.screenshot_data_url ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={t.data.screenshot_data_url}
+                                alt={t.data.title || "Browser result"}
+                                className="w-full rounded border border-border"
+                              />
+                            ) : null}
+                          </div>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -266,19 +341,33 @@ export function EnginePanels({
               </div>
             ))
           )}
+          {sending && (
+            <div className="mr-12 flex items-center gap-2 rounded-lg bg-panel px-3 py-2.5 text-xs text-sky-300">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-sky-400" />
+              <span>Working (thinking &amp; executing tools)… {elapsedSec.toFixed(1)}s</span>
+            </div>
+          )}
         </div>
 
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!chatInput.trim()) return;
-            setBusy(true);
+            const text = chatInput.trim();
+            if (!text || sending) return;
+            // Optimistically clear input and render user bubble IMMEDIATELY (0ms perceived lag)
+            setChatInput("");
+            const tempId = `tmp_${Date.now()}`;
+            setMessages((prev) => [
+              ...prev,
+              { id: tempId, role: "user", content: text },
+            ]);
+            setSending(true);
             try {
               let targetId = convId;
               if (!targetId) {
                 const c: any = await requestJson(
                   "/conversations",
-                  { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, title: chatInput.slice(0, 48) }) },
+                  { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, title: text.slice(0, 48) }) },
                   token,
                 );
                 targetId = c.id;
@@ -291,7 +380,7 @@ export function EnginePanels({
                     method: "POST",
                     body: JSON.stringify({
                       workspace_id: workspaceId,
-                      prompt: chatInput,
+                      prompt: text,
                       model_keys: [selectedModelKey, collabSecondModel],
                       mode: collabMode,
                     }),
@@ -299,7 +388,6 @@ export function EnginePanels({
                   token,
                 );
                 setCollabResult(col);
-                setChatInput("");
                 onNotify(`Multi-model ${collabMode} completed (${col.responses.length} models).`);
                 return;
               }
@@ -308,7 +396,7 @@ export function EnginePanels({
                 {
                   method: "POST",
                   body: JSON.stringify({
-                    content: chatInput,
+                    content: text,
                     enable_tools: enableTools,
                     routing_mode: selectedModelKey ? "manual" : undefined,
                     preferred_model_key: selectedModelKey || undefined,
@@ -317,15 +405,16 @@ export function EnginePanels({
                 token,
               );
               const toolCount = res.assistant_message.routing?.tool_trace?.length ?? 0;
-              setChatInput("");
               onNotify(
                 `Routed to ${res.assistant_message.model_key} (${res.assistant_message.latency_ms}ms${toolCount ? ` · ${toolCount} tool run(s)` : ""})`,
               );
               setMessages(await requestJson(`/conversations/${targetId}/messages`, {}, token));
             } catch (err) {
+              setMessages((prev) => prev.filter((m) => m.id !== tempId));
+              setChatInput(text);
               onNotify(err instanceof Error ? err.message : "Message failed.");
             } finally {
-              setBusy(false);
+              setSending(false);
             }
           }}
           className="flex gap-2"
@@ -336,8 +425,8 @@ export function EnginePanels({
             placeholder="Send instruction through Intelligence + Model Router…"
             className="flex-1 rounded-lg border border-border bg-panel px-3 py-2 text-sm text-white"
           />
-          <button disabled={busy} className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-obsidian disabled:opacity-50">
-            {busy ? "Sending…" : "Send"}
+          <button disabled={sending} className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-obsidian disabled:opacity-50">
+            {sending ? "Working…" : "Send"}
           </button>
         </form>
         {collabResult && (
