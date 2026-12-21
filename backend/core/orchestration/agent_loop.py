@@ -23,7 +23,20 @@ from backend.terminal.engine import TerminalEngine
 from backend.tools.agent_tools import execute_agent_tool
 
 _JSON_BLOCK_RE = re.compile(r"\{[\s\S]*\"tool\"\s*:\s*\"[^\"]+\"[\s\S]*\}")
-_ALLOWED_TOOLS = frozenset({"terminal.exec", "browser.navigate", "memory.search"})
+_ALLOWED_TOOLS = frozenset(
+    {
+        "terminal.exec",
+        "fs.list",
+        "fs.read",
+        "fs.write",
+        "git.status",
+        "git.diff",
+        "browser.navigate",
+        "knowledge.fetch",
+        "memory.search",
+        "memory.store",
+    }
+)
 
 
 def parse_tool_call(text: str) -> tuple[str, dict[str, Any]] | None:

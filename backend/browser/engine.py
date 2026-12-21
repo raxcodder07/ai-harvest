@@ -1,8 +1,10 @@
-"""Browser Engine (Chromium + Playwright with RAM guard, SSRF guard, and cached binary reuse)."""
+"""Browser Engine (Chromium + Playwright with persistent visual sessions & SSRF/RAM guards)."""
 
 from __future__ import annotations
 
 import asyncio
+import base64
+import contextlib
 import importlib.util
 import shutil
 from datetime import UTC, datetime
@@ -36,12 +38,18 @@ def _find_cached_chromium_exe() -> Path | None:
 
 
 class BrowserEngine:
-    """Isolated Playwright/Chromium engine reusing cached host binaries under RAM guards."""
+    """Isolated Playwright/Chromium engine supporting both one-shot & live visual sessions."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.active_contexts: int = 0
         self._lock = asyncio.Lock()
+        # Single persistent visual session state (protects 6.2 GiB RAM host)
+        self._pw: Any = None
+        self._browser: Any = None
+        self._context: Any = None
+        self._page: Any = None
+        self._session_ws: str | None = None
 
     def status(self) -> dict[str, Any]:
         playwright_pkg = importlib.util.find_spec("playwright") is not None
@@ -62,13 +70,15 @@ class BrowserEngine:
             "resolved_chromium_executable": str(exe) if exe else None,
             "snap_chromium_path": snap_chromium,
             "active_contexts": self.active_contexts,
+            "visual_session_active": self._page is not None,
+            "visual_session_url": self._page.url if self._page is not None else None,
             "max_contexts": self.settings.max_browser_contexts,
             "idle_ttl_seconds": self.settings.browser_idle_ttl_seconds,
             "available_ram_mib": avail_mib,
             "ram_guard_ok": ram_ok,
             "automation_ready": ready,
             "note": (
-                "Ready for isolated headless Chromium automation."
+                "Ready for isolated headless Chromium automation and live visual sessions."
                 if ready
                 else "Check Playwright binding, cached Chromium binary, or available RAM."
             ),
@@ -76,6 +86,131 @@ class BrowserEngine:
 
     def validate_navigation(self, url: str) -> str:
         return validate_safe_external_url(url)
+
+    async def _capture_page_snapshot(self, page: Any) -> dict[str, Any]:
+        png_bytes = await page.screenshot(full_page=False, type="png")
+        b64 = base64.b64encode(png_bytes).decode("ascii")
+        title = await page.title()
+        text = await page.evaluate("() => (document.body?.innerText || '').slice(0, 4000)")
+        elements = await page.evaluate(
+            """() => {
+              const items = [];
+              const nodes = document.querySelectorAll('a, button, input, textarea, select');
+              for (const el of Array.from(nodes).slice(0, 25)) {
+                const tag = el.tagName.toLowerCase();
+                const label = (
+                  el.innerText || el.getAttribute('aria-label') ||
+                  el.getAttribute('placeholder') || el.getAttribute('name') || ''
+                ).trim().slice(0, 60);
+                const id = el.id ? '#' + el.id : '';
+                const n = el.getAttribute('name');
+                const name = n ? `${tag}[name="${n}"]` : '';
+                const selector = id || name || tag;
+                items.push({ tag, label, selector });
+              }
+              return items;
+            }"""
+        )
+        return {
+            "url": page.url,
+            "title": title,
+            "text_preview": str(text)[:2000],
+            "screenshot_data_url": f"data:image/png;base64,{b64}",
+            "elements": elements,
+        }
+
+    async def open_visual_session(
+        self, *, workspace_id: str, url: str, timeout_ms: int = 20000
+    ) -> dict[str, Any]:
+        safe_url = validate_safe_external_url(url)
+        avail_mib = psutil.virtual_memory().available / (1024 * 1024)
+        if avail_mib < self.settings.min_free_ram_mib_for_browser:
+            raise RuntimeError(
+                f"RESOURCE_EXHAUSTED: Only {avail_mib:.0f} MiB RAM free; "
+                f"need >= {self.settings.min_free_ram_mib_for_browser} MiB."
+            )
+        exe = _find_cached_chromium_exe()
+        if exe is None:
+            raise RuntimeError("No cached Playwright Chromium executable found.")
+
+        from playwright.async_api import async_playwright
+
+        async with self._lock:
+            if self._page is None or self._session_ws != workspace_id:
+                await self._close_locked()
+                self._pw = await async_playwright().start()
+                self._browser = await self._pw.chromium.launch(
+                    executable_path=str(exe),
+                    headless=True,
+                    args=["--no-sandbox", "--disable-dev-shm-usage"],
+                )
+                self._context = await self._browser.new_context(
+                    accept_downloads=False, viewport={"width": 1280, "height": 720}
+                )
+                self._page = await self._context.new_page()
+                self._session_ws = workspace_id
+                self.active_contexts = 1
+            await self._page.goto(safe_url, wait_until="domcontentloaded", timeout=timeout_ms)
+            validate_safe_external_url(self._page.url)
+            return await self._capture_page_snapshot(self._page)
+
+    async def perform_visual_action(
+        self,
+        *,
+        workspace_id: str,
+        action: str,
+        url: str = "",
+        selector: str = "",
+        value: str = "",
+        timeout_ms: int = 15000,
+    ) -> dict[str, Any]:
+        async with self._lock:
+            if self._page is None or self._session_ws != workspace_id:
+                raise RuntimeError("No active visual browser session for this workspace.")
+            page = self._page
+            if action == "goto":
+                safe = validate_safe_external_url(url)
+                await page.goto(safe, wait_until="domcontentloaded", timeout=timeout_ms)
+                validate_safe_external_url(page.url)
+            elif action == "click":
+                await page.locator(selector).first.click(timeout=timeout_ms)
+                await page.wait_for_timeout(400)
+                validate_safe_external_url(page.url)
+            elif action == "fill":
+                await page.locator(selector).first.fill(value, timeout=timeout_ms)
+            elif action == "scroll":
+                delta = 500 if value != "up" else -500
+                await page.mouse.wheel(0, delta)
+                await page.wait_for_timeout(200)
+            elif action == "back":
+                await page.go_back(wait_until="domcontentloaded", timeout=timeout_ms)
+            elif action == "reload":
+                await page.reload(wait_until="domcontentloaded", timeout=timeout_ms)
+            elif action == "screenshot":
+                pass
+            else:
+                raise ValueError(f"Unsupported browser action: {action}")
+            return await self._capture_page_snapshot(page)
+
+    async def _close_locked(self) -> None:
+        for obj, method in (
+            (self._context, "close"),
+            (self._browser, "close"),
+            (self._pw, "stop"),
+        ):
+            if obj is not None:
+                with contextlib.suppress(Exception):
+                    await getattr(obj, method)()
+        self._page = None
+        self._context = None
+        self._browser = None
+        self._pw = None
+        self._session_ws = None
+        self.active_contexts = 0
+
+    async def close_visual_session(self) -> None:
+        async with self._lock:
+            await self._close_locked()
 
     async def navigate_and_extract(
         self,
@@ -85,7 +220,7 @@ class BrowserEngine:
         take_screenshot: bool = False,
         timeout_ms: int = 20000,
     ) -> dict[str, Any]:
-        """Open URL in an ephemeral isolated context, extract text & optional screenshot."""
+        """One-shot isolated headless Chromium navigation used by agents & tools."""
         safe_url = validate_safe_external_url(url)
         avail_mib = psutil.virtual_memory().available / (1024 * 1024)
         if avail_mib < self.settings.min_free_ram_mib_for_browser:
@@ -93,8 +228,6 @@ class BrowserEngine:
                 f"RESOURCE_EXHAUSTED: Only {avail_mib:.0f} MiB RAM available; "
                 f"need >= {self.settings.min_free_ram_mib_for_browser} MiB."
             )
-        if self.active_contexts >= self.settings.max_browser_contexts:
-            raise RuntimeError("RESOURCE_EXHAUSTED: Max concurrent browser contexts reached.")
 
         exe = _find_cached_chromium_exe()
         if exe is None:
@@ -113,8 +246,7 @@ class BrowserEngine:
                     )
                     try:
                         context = await browser.new_context(
-                            accept_downloads=False,
-                            viewport={"width": 1280, "height": 720},
+                            accept_downloads=False, viewport={"width": 1280, "height": 720}
                         )
                         page = await context.new_page()
                         resp = await page.goto(

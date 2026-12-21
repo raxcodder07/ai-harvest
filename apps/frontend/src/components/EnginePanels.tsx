@@ -44,11 +44,19 @@ export function EnginePanels({
   const [projInspect, setProjInspect] = useState<any>(null);
   const [projFilePath, setProjFilePath] = useState("README.md");
   const [projFileContent, setProjFileContent] = useState("");
+  const [projDiff, setProjDiff] = useState<string | null>(null);
 
   const [browserUrl, setBrowserUrl] = useState("https://example.com");
   const [browserShot, setBrowserShot] = useState(false);
   const [browserResult, setBrowserResult] = useState<any>(null);
+  const [visualSnap, setVisualSnap] = useState<any>(null);
   const [clipText, setClipText] = useState("");
+
+  const [selectedModelKey, setSelectedModelKey] = useState<string>("");
+  const [availableModels, setAvailableModels] = useState<any[]>([]);
+  const [collabSecondModel, setCollabSecondModel] = useState<string>("");
+  const [collabMode, setCollabMode] = useState<"parallel" | "sequential_review">("parallel");
+  const [collabResult, setCollabResult] = useState<any>(null);
 
   const [routePrompt, setRoutePrompt] = useState("");
   const [routeResult, setRouteResult] = useState<any>(null);
@@ -68,7 +76,12 @@ export function EnginePanels({
         ]);
         setData({ providers, models });
       } else if (tab === "agents") {
-        setData(await requestJson(`/agents?workspace_id=${workspaceId}`, {}, token));
+        const [agents, cliAgents, tools] = await Promise.all([
+          requestJson(`/agents?workspace_id=${workspaceId}`, {}, token),
+          requestJson("/cli-agents", {}, token),
+          requestJson("/tools", {}, token),
+        ]);
+        setData({ agents, cliAgents, tools });
       } else if (tab === "tasks") {
         const [tasks, approvals] = await Promise.all([
           requestJson(`/tasks?workspace_id=${workspaceId}`, {}, token),
@@ -94,7 +107,11 @@ export function EnginePanels({
       } else if (tab === "analytics") {
         setData(await requestJson(`/analytics/summary?workspace_id=${workspaceId}`, {}, token));
       } else if (tab === "workspace") {
-        const convs: any[] = await requestJson(`/conversations?workspace_id=${workspaceId}`, {}, token);
+        const [convs, models] = await Promise.all([
+          requestJson<any[]>(`/conversations?workspace_id=${workspaceId}`, {}, token),
+          requestJson<any[]>(`/models?workspace_id=${workspaceId}`, {}, token),
+        ]);
+        setAvailableModels(models);
         setData({ convs });
         const chosen = convId && convs.some((c) => c.id === convId) ? convId : convs[0]?.id ?? null;
         if (chosen) {
@@ -149,6 +166,40 @@ export function EnginePanels({
             />
             Agent tools (Terminal &amp; Browser)
           </label>
+          <select
+            value={selectedModelKey}
+            onChange={(e) => setSelectedModelKey(e.target.value)}
+            className="rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-gray-200"
+          >
+            <option value="">Auto Router</option>
+            {availableModels.map((m) => (
+              <option key={m.id} value={m.model_key}>
+                {m.model_key}
+              </option>
+            ))}
+          </select>
+          <select
+            value={collabSecondModel}
+            onChange={(e) => setCollabSecondModel(e.target.value)}
+            className="rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-gray-200"
+          >
+            <option value="">Single Model</option>
+            {availableModels.map((m) => (
+              <option key={m.id} value={m.model_key}>
+                + Compare: {m.model_key}
+              </option>
+            ))}
+          </select>
+          {collabSecondModel && (
+            <select
+              value={collabMode}
+              onChange={(e) => setCollabMode(e.target.value as "parallel" | "sequential_review")}
+              className="rounded-lg border border-border bg-panel px-2 py-1.5 text-xs text-gray-200"
+            >
+              <option value="parallel">Parallel</option>
+              <option value="sequential_review">Sequential Review</option>
+            </select>
+          )}
           <span className="text-xs text-gray-500">
             Active: {convId ? convId.slice(0, 8) : "none"}
           </span>
@@ -218,11 +269,35 @@ export function EnginePanels({
                 targetId = c.id;
                 setConvId(targetId);
               }
+              if (collabSecondModel && selectedModelKey) {
+                const col: any = await requestJson(
+                  "/collab/compare",
+                  {
+                    method: "POST",
+                    body: JSON.stringify({
+                      workspace_id: workspaceId,
+                      prompt: chatInput,
+                      model_keys: [selectedModelKey, collabSecondModel],
+                      mode: collabMode,
+                    }),
+                  },
+                  token,
+                );
+                setCollabResult(col);
+                setChatInput("");
+                onNotify(`Multi-model ${collabMode} completed (${col.responses.length} models).`);
+                return;
+              }
               const res: any = await requestJson(
                 `/conversations/${targetId}/messages`,
                 {
                   method: "POST",
-                  body: JSON.stringify({ content: chatInput, enable_tools: enableTools }),
+                  body: JSON.stringify({
+                    content: chatInput,
+                    enable_tools: enableTools,
+                    routing_mode: selectedModelKey ? "manual" : undefined,
+                    preferred_model_key: selectedModelKey || undefined,
+                  }),
                 },
                 token,
               );
@@ -250,6 +325,21 @@ export function EnginePanels({
             {busy ? "Sending…" : "Send"}
           </button>
         </form>
+        {collabResult && (
+          <div className="grid gap-3 md:grid-cols-2">
+            {collabResult.responses.map((r: any, idx: number) => (
+              <div key={idx} className="rounded-xl border border-border bg-surface p-3 text-xs">
+                <div className="mb-1 flex items-center justify-between text-gray-400">
+                  <span className="font-mono text-sky-300">{r.model_key}</span>
+                  <span>{r.role ?? collabResult.mode} · {r.latency_ms}ms</span>
+                </div>
+                <div className="whitespace-pre-wrap text-gray-200">
+                  {r.ok ? r.content : `Error: ${r.error}`}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -368,6 +458,16 @@ export function EnginePanels({
                     >
                       Discover
                     </button>
+                    <button
+                      onClick={async () => {
+                        await requestJson(`/providers/${p.id}`, { method: "DELETE" }, token);
+                        onNotify(`Deleted provider "${p.name}".`);
+                        await load();
+                      }}
+                      className="rounded border border-rose-500/40 px-2 py-1 text-rose-300"
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               ))
@@ -463,38 +563,76 @@ export function EnginePanels({
   }
 
   if (tab === "agents") {
-    const agents: any[] = Array.isArray(data) ? data : [];
+    const agents: any[] = data?.agents ?? [];
+    const cliAgents: any[] = data?.cliAgents ?? [];
+    const tools: any[] = data?.tools ?? [];
     return (
-      <div className="grid gap-3 md:grid-cols-2">
-        {agents.map((a) => (
-          <div key={a.role} className="rounded-xl border border-border bg-surface p-4 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-white">{a.display_name}</span>
-              <div className="flex items-center gap-2">
-                <span className="rounded bg-panel px-2 py-0.5 font-mono text-[10px] text-gray-400">{a.default_max_risk}</span>
-                <button
-                  onClick={async () => {
-                    await requestJson(
-                      `/agents/${a.role}?workspace_id=${workspaceId}`,
-                      { method: "PATCH", body: JSON.stringify({ is_enabled: !a.is_enabled }) },
-                      token,
-                    );
-                    await load();
-                  }}
-                  className={`rounded border px-2 py-0.5 text-[10px] ${
-                    a.is_enabled
-                      ? "border-emerald-500/40 text-emerald-300"
-                      : "border-border text-gray-500"
-                  }`}
-                >
-                  {a.is_enabled ? "enabled" : "disabled"}
-                </button>
+      <div className="space-y-6">
+        <div className="grid gap-3 md:grid-cols-2">
+          {agents.map((a) => (
+            <div key={a.role} className="rounded-xl border border-border bg-surface p-4 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-white">{a.display_name}</span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-panel px-2 py-0.5 font-mono text-[10px] text-gray-400">{a.default_max_risk}</span>
+                  <button
+                    onClick={async () => {
+                      await requestJson(
+                        `/agents/${a.role}?workspace_id=${workspaceId}`,
+                        { method: "PATCH", body: JSON.stringify({ is_enabled: !a.is_enabled }) },
+                        token,
+                      );
+                      await load();
+                    }}
+                    className={`rounded border px-2 py-0.5 text-[10px] ${
+                      a.is_enabled
+                        ? "border-emerald-500/40 text-emerald-300"
+                        : "border-border text-gray-500"
+                    }`}
+                  >
+                    {a.is_enabled ? "enabled" : "disabled"}
+                  </button>
+                </div>
               </div>
+              <p className="mt-1.5 text-gray-400">{a.responsibility}</p>
+              <div className="mt-2 text-gray-500">Tools: {a.allowed_tools.join(", ")}</div>
             </div>
-            <p className="mt-1.5 text-gray-400">{a.responsibility}</p>
-            <div className="mt-2 text-gray-500">Tools: {a.allowed_tools.join(", ")}</div>
+          ))}
+        </div>
+
+        <div className="rounded-xl border border-border bg-surface p-4 text-xs">
+          <h3 className="mb-3 text-sm font-semibold text-white">External Native CLI Agent Backends</h3>
+          <div className="grid gap-2 md:grid-cols-3">
+            {cliAgents.map((c) => (
+              <div key={c.id} className="rounded-lg bg-panel p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-white">{c.display_name}</span>
+                  <span className={c.installed ? "text-emerald-400" : "text-gray-500"}>
+                    {c.status}
+                  </span>
+                </div>
+                <div className="mt-1 truncate font-mono text-[10px] text-gray-400">
+                  {c.executable_path ?? c.description}
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
+
+        <div className="rounded-xl border border-border bg-surface p-4 text-xs">
+          <h3 className="mb-3 text-sm font-semibold text-white">Shared Tool Registry ({tools.length})</h3>
+          <div className="grid gap-2 md:grid-cols-2">
+            {tools.map((t) => (
+              <div key={t.name} className="rounded-lg bg-panel p-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-sky-300">{t.name}</span>
+                  <span className="text-[10px] text-gray-400">{t.category} · {t.risk_level}</span>
+                </div>
+                <div className="mt-1 text-gray-400">{t.description}</div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -633,9 +771,120 @@ export function EnginePanels({
             disabled={busy}
             className="rounded-lg bg-sky-500 px-4 py-2 font-medium text-obsidian disabled:opacity-50"
           >
-            {busy ? "Loading…" : "Navigate"}
+            {busy ? "Loading…" : "One-Shot Extract"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const snap: any = await requestJson(
+                  "/browser/session/open",
+                  { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, url: browserUrl }) },
+                  token,
+                );
+                setVisualSnap(snap);
+                onNotify(`Visual Chromium opened: ${snap.title}`);
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : "Failed to open visual session.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 font-medium text-emerald-300"
+          >
+            Open Live Viewport
           </button>
         </form>
+
+        {visualSnap && (
+          <div className="space-y-3 rounded-xl border border-border bg-surface p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="truncate font-mono text-sky-300">
+                {visualSnap.title} — {visualSnap.url}
+              </div>
+              <div className="flex gap-1.5">
+                {(["back", "reload", "screenshot"] as const).map((act) => (
+                  <button
+                    key={act}
+                    onClick={async () => {
+                      const s = await requestJson(
+                        "/browser/session/action",
+                        { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, action: act }) },
+                        token,
+                      );
+                      setVisualSnap(s);
+                    }}
+                    className="rounded border border-border px-2 py-1 text-gray-200"
+                  >
+                    {act}
+                  </button>
+                ))}
+                <button
+                  onClick={async () => {
+                    const s = await requestJson(
+                      "/browser/session/action",
+                      { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, action: "scroll", value: "down" }) },
+                      token,
+                    );
+                    setVisualSnap(s);
+                  }}
+                  className="rounded border border-border px-2 py-1 text-gray-200"
+                >
+                  scroll ↓
+                </button>
+                <button
+                  onClick={async () => {
+                    await requestJson("/browser/session/close", { method: "POST" }, token);
+                    setVisualSnap(null);
+                    onNotify("Visual Chromium session closed; RAM freed.");
+                  }}
+                  className="rounded border border-rose-500/40 px-2 py-1 text-rose-300"
+                >
+                  Close Session
+                </button>
+              </div>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={visualSnap.screenshot_data_url}
+              alt="Live Chromium viewport"
+              className="w-full rounded-lg border border-border"
+            />
+            {Array.isArray(visualSnap.elements) && visualSnap.elements.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {visualSnap.elements.slice(0, 12).map((el: any, i: number) => (
+                  <button
+                    key={i}
+                    onClick={async () => {
+                      try {
+                        const s = await requestJson(
+                          "/browser/session/action",
+                          {
+                            method: "POST",
+                            body: JSON.stringify({
+                              workspace_id: workspaceId,
+                              action: "click",
+                              selector: el.selector,
+                            }),
+                          },
+                          token,
+                        );
+                        setVisualSnap(s);
+                      } catch (err) {
+                        onNotify(err instanceof Error ? err.message : "Click failed.");
+                      }
+                    }}
+                    className="rounded border border-border bg-panel px-2 py-1 text-[10px] text-gray-300 hover:border-sky-500/50"
+                  >
+                    {el.tag}: {el.label || el.selector}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {browserResult && (
           <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 text-xs text-gray-200">
@@ -779,6 +1028,23 @@ export function EnginePanels({
                 onClick={async () => {
                   try {
                     const r: any = await requestJson(
+                      `/projects/${selectedProjId}/diff?rel_path=${encodeURIComponent(projFilePath)}`,
+                      {},
+                      token,
+                    );
+                    setProjDiff(r.has_backup ? (r.diff || "(No changes from latest backup)") : "No backup yet — save the file once to create a backup.");
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : "Diff failed.");
+                  }
+                }}
+                className="rounded border border-amber-500/40 px-3 py-1.5 text-amber-300"
+              >
+                Diff
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    const r: any = await requestJson(
                       `/projects/${selectedProjId}/files`,
                       {
                         method: "POST",
@@ -803,6 +1069,11 @@ export function EnginePanels({
               onChange={(e) => setProjFileContent(e.target.value)}
               className="w-full rounded-lg border border-border bg-panel p-3 font-mono text-xs text-gray-100"
             />
+            {projDiff && (
+              <pre className="max-h-60 overflow-auto rounded-lg border border-border bg-obsidian p-3 font-mono text-[11px] text-gray-300">
+                {projDiff}
+              </pre>
+            )}
           </div>
         )}
       </div>

@@ -17,6 +17,7 @@ from backend.api import (
     routes_agents_terminal,
     routes_auth,
     routes_health,
+    routes_part32,
     routes_platform,
     routes_providers,
     routes_tasks,
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
         try:
             yield
         finally:
+            await browser_engine.close_visual_session()
             await db_manager.dispose()
             logger.info("AI HARVEST backend stopped")
 
@@ -180,6 +182,7 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     app.include_router(routes_providers.router, prefix="/api/v1")
     app.include_router(routes_agents_terminal.router, prefix="/api/v1")
     app.include_router(routes_platform.router, prefix="/api/v1")
+    app.include_router(routes_part32.router, prefix="/api/v1")
     app.include_router(routes_ws.router)
     return app
 

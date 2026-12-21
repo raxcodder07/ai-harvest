@@ -2,6 +2,23 @@
 
 All notable changes to AI HARVEST are documented in this file.
 
+## [0.3.0-part32-unified-env] - 2026-12-21
+
+### Added
+- **Shared Tool Registry (`backend/tools/registry.py`)**: 10 standardized tools (`terminal.exec`, `fs.list`, `fs.read`, `fs.write`, `git.status`, `git.diff`, `browser.navigate`, `knowledge.fetch`, `memory.search`, `memory.store`) exposed at `GET /api/v1/tools`.
+- **Expanded Agent Runtime (`backend/tools/agent_tools.py`, `agent_loop.py`)**: all 10 tools wired into the policy-gated ReAct loop across AI Workspace & Task DAG execution.
+- **Persistent Live Visual Browser (`backend/browser/engine.py`, `routes_part32.py`)**: `POST /api/v1/browser/session/{open,action,close}` returning real PNG base64 viewports, DOM elements, navigation/click/fill/scroll/reload/back, capped at 1 context for 6.2 GiB RAM safety.
+- **Multi-Model Collaboration (`POST /api/v1/collab/compare`)**: parallel compare & sequential independent review across multiple configured models.
+- **External CLI Agent Detection (`GET /api/v1/cli-agents`)**: read-only detection of `claude` (Claude Code 2.1.353), `opencode` (v2.4.4), `codex`, `gemini`, `aider`.
+- **File Diff Viewer (`GET /api/v1/projects/{id}/diff`)**: real unified diff comparing latest backup vs current file.
+- **Unified Workbench UI**: AI Workspace model selector + multi-model compare mode; Browser live PNG viewport + clickable DOM elements; Models **Delete** provider button; Agents CLI backends & shared tool catalog; Projects **Diff** viewer; `/icon.svg` favicon.
+- **Design Doc:** `docs/architecture/PART32_DESIGN.md`.
+
+### Verified
+- `uv run ruff check` — 0 errors; `uv run pytest -q` — **29 passed, 0 failed**.
+- Live Part 32 checks: `10` shared tools, `claude`/`opencode` detected, visual Chromium open/reload/close with real PNG data URL, and live 2-model parallel collaboration (`nemotron-3.5-lightning-30b-a3b` `1,443ms` + `qwen4-35b-a3b` `1,556ms`).
+- `apps/frontend`: `npm run typecheck` and `npm run build` exited `0` (includes `/icon.svg`).
+
 ## [0.2.3-system-services-verified] - 2026-12-21
 
 ### Verified
