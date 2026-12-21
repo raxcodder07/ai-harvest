@@ -104,8 +104,13 @@ async def register(
     await db.refresh(user)
     await db.refresh(ws)
 
+    ttl = (
+        settings.ai_harvest_jwt_expire_minutes
+        if payload.remember_me
+        else min(settings.ai_harvest_jwt_expire_minutes, 60)
+    )
     token, _jti, expires_at = create_access_token(
-        user_id=user.id, email=user.email, settings=settings
+        user_id=user.id, email=user.email, settings=settings, expire_minutes=ttl
     )
     return AuthResponse(
         access_token=token,
@@ -192,8 +197,13 @@ async def login(
     )
     await db.commit()
 
+    ttl = (
+        settings.ai_harvest_jwt_expire_minutes
+        if payload.remember_me
+        else min(settings.ai_harvest_jwt_expire_minutes, 60)
+    )
     token, _jti, expires_at = create_access_token(
-        user_id=user.id, email=user.email, settings=settings
+        user_id=user.id, email=user.email, settings=settings, expire_minutes=ttl
     )
     return AuthResponse(
         access_token=token,
@@ -234,6 +244,48 @@ async def logout(
         )
         await db.commit()
     return {"status": "logged_out"}
+
+
+@router.post("/refresh", response_model=AuthResponse)
+async def refresh_session(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    settings: Settings = Depends(get_app_settings),
+    db: AsyncSession = Depends(get_db),
+) -> AuthResponse:
+    """Slide an active authenticated session forward with a fresh JWT."""
+    ws_res = await db.execute(
+        select(Workspace, WorkspaceMember.role)
+        .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
+        .where(WorkspaceMember.user_id == principal.user.id)
+        .order_by(Workspace.created_at.asc())
+        .limit(1)
+    )
+    row = ws_res.first()
+    default_ws = None
+    if row is not None:
+        ws, role = row
+        default_ws = WorkspaceSummary(
+            id=ws.id,
+            organization_id=ws.organization_id,
+            name=ws.name,
+            slug=ws.slug,
+            role=role,
+            execution_mode=ws.execution_mode,
+            routing_mode=ws.routing_mode,
+            privacy_policy=ws.privacy_policy,
+            created_at=ws.created_at,
+        )
+    token, _jti, expires_at = create_access_token(
+        user_id=principal.user.id,
+        email=principal.user.email,
+        settings=settings,
+    )
+    return AuthResponse(
+        access_token=token,
+        expires_at=expires_at,
+        user=_to_user_summary(principal.user),
+        default_workspace=default_ws,
+    )
 
 
 @router.get("/me", response_model=UserSummary)

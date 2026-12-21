@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # Security
     ai_harvest_master_key: str = ""
     ai_harvest_jwt_secret: str = ""
-    ai_harvest_jwt_expire_minutes: int = Field(default=60, ge=5, le=10080)
+    ai_harvest_jwt_expire_minutes: int = Field(default=10080, ge=5, le=43200)
     ai_harvest_jwt_algorithm: str = "HS256"
 
     # Database

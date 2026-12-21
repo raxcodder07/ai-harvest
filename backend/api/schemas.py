@@ -47,11 +47,13 @@ class RegisterRequest(BaseModel):
     display_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=256)
     organization_name: str = Field(default="Personal Workspace", min_length=2, max_length=120)
+    remember_me: bool = True
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
+    remember_me: bool = True
 
 
 class UserSummary(BaseModel):

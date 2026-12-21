@@ -93,6 +93,18 @@ async def test_auth_lifecycle_and_token_revocation(client: AsyncClient) -> None:
     )
     assert me_after_login.status_code == 200
 
+    # Refresh slides the session forward and returns a valid token
+    refreshed = await client.post(
+        "/api/v1/auth/refresh", headers={"Authorization": f"Bearer {new_token}"}
+    )
+    assert refreshed.status_code == 200
+    assert refreshed.json()["access_token"] != new_token
+    me_after_refresh = await client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {refreshed.json()['access_token']}"},
+    )
+    assert me_after_refresh.status_code == 200
+
 
 async def test_workspace_isolation_and_audit_log(client: AsyncClient) -> None:
     alice = (

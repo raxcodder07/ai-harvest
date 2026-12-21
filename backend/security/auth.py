@@ -33,10 +33,12 @@ def create_access_token(
     user_id: str,
     email: str,
     settings: Settings,
+    expire_minutes: int | None = None,
 ) -> tuple[str, str, datetime]:
     """Issue a signed JWT with unique `jti` for revocation support."""
     now = datetime.now(UTC)
-    expires_at = now + timedelta(minutes=settings.ai_harvest_jwt_expire_minutes)
+    ttl = expire_minutes if expire_minutes is not None else settings.ai_harvest_jwt_expire_minutes
+    expires_at = now + timedelta(minutes=ttl)
     jti = str(uuid.uuid4())
     payload: dict[str, Any] = {
         "sub": user_id,

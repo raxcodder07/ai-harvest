@@ -99,6 +99,15 @@ export type UserData = z.infer<typeof UserSchema>;
 export type WorkspaceData = z.infer<typeof WorkspaceSchema>;
 export type AuditLogData = z.infer<typeof AuditLogSchema>;
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export async function requestJson<T = unknown>(
   path: string,
   options: RequestInit = {},
@@ -116,7 +125,7 @@ export async function requestJson<T = unknown>(
     const msg =
       body?.error?.message ??
       (typeof body?.detail === "string" ? body.detail : `Request failed (${res.status})`);
-    throw new Error(msg);
+    throw new ApiError(msg, res.status);
   }
   return schema ? schema.parse(body) : (body as T);
 }
@@ -125,10 +134,12 @@ export const api = {
   getHealth: () => requestJson("/health", {}, null, HealthSchema),
   getReadiness: () => requestJson("/health/ready", {}, null, ReadinessSchema),
   getResources: () => requestJson("/system/resources", {}, null, SystemResourcesSchema),
-  register: (payload: { email: string; display_name: string; password: string; organization_name: string }) =>
+  register: (payload: { email: string; display_name: string; password: string; organization_name: string; remember_me?: boolean }) =>
     requestJson("/auth/register", { method: "POST", body: JSON.stringify(payload) }, null, AuthResponseSchema),
-  login: (payload: { email: string; password: string }) =>
+  login: (payload: { email: string; password: string; remember_me?: boolean }) =>
     requestJson("/auth/login", { method: "POST", body: JSON.stringify(payload) }, null, AuthResponseSchema),
+  refresh: (token: string) =>
+    requestJson("/auth/refresh", { method: "POST" }, token, AuthResponseSchema),
   logout: (token: string) => requestJson("/auth/logout", { method: "POST" }, token),
   me: (token: string) => requestJson("/auth/me", {}, token, UserSchema),
   listWorkspaces: (token: string) => requestJson("/workspaces", {}, token, z.array(WorkspaceSchema)),

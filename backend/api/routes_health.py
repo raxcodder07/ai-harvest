@@ -6,11 +6,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response, status
+from sqlalchemy import func, select
 
 from backend import __version__
 from backend.api.deps import get_app_settings, get_db_manager
 from backend.config import Settings
 from backend.db import DatabaseManager
+from backend.models import Provider
 from backend.monitoring.resources import collect_system_resources
 
 router = APIRouter(tags=["system"])
@@ -37,6 +39,16 @@ async def readiness(
 ) -> dict[str, Any]:
     """Independent readiness probe verifying DB connectivity and host resource state."""
     db_ok = await db_manager.ping()
+    provider_count = 0
+    if db_ok:
+        try:
+            async with db_manager.sessionmaker() as db:
+                res = await db.execute(
+                    select(func.count()).select_from(Provider).where(Provider.is_enabled.is_(True))
+                )
+                provider_count = int(res.scalar_one() or 0)
+        except Exception:
+            provider_count = 0
     resources = collect_system_resources(settings)
     ready = db_ok
     if not ready:
@@ -53,8 +65,12 @@ async def readiness(
             },
             "providers": {
                 "ok": True,
-                "configured_count": 0,
-                "note": "Provider integrations scheduled for Milestone 3.",
+                "configured_count": provider_count,
+                "note": (
+                    f"{provider_count} enabled provider(s) configured."
+                    if provider_count > 0
+                    else "No providers configured yet. Add one under Models."
+                ),
             },
             "memory_guard": {
                 "ok": True,

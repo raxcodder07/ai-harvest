@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import {
   API_BASE_URL,
+  ApiError,
   api,
   type AuditLogData,
   type HealthData,
@@ -125,6 +126,7 @@ export default function AIHarvestShell() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [orgName, setOrgName] = useState("Personal Workspace");
+  const [rememberMe, setRememberMe] = useState(true);
   const [newWsName, setNewWsName] = useState("");
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
@@ -165,15 +167,31 @@ export default function AIHarvestShell() {
 
   useEffect(() => {
     void refreshSystemStatus();
-    const saved = typeof window !== "undefined" ? window.localStorage.getItem("ai_harvest_jwt") : null;
-    if (saved) {
-      setToken(saved);
-      void refreshAuthenticatedData(saved).catch(() => {
-        window.localStorage.removeItem("ai_harvest_jwt");
-        setToken(null);
-        setUser(null);
-      });
-    }
+    if (typeof window === "undefined") return;
+    const savedEmail = window.localStorage.getItem("ai_harvest_last_email");
+    if (savedEmail) setEmail(savedEmail);
+    const saved = window.localStorage.getItem("ai_harvest_jwt");
+    if (!saved) return;
+    setToken(saved);
+    void (async () => {
+      try {
+        await refreshAuthenticatedData(saved);
+        // Slide the session token forward on startup when remember-me is active
+        const refreshed = await api.refresh(saved).catch(() => null);
+        if (refreshed?.access_token) {
+          window.localStorage.setItem("ai_harvest_jwt", refreshed.access_token);
+          setToken(refreshed.access_token);
+        }
+      } catch (err) {
+        // Only clear saved session on a genuine 401 Unauthorized response;
+        // never wipe credentials on transient network/backend startup errors.
+        if (err instanceof ApiError && err.status === 401) {
+          window.localStorage.removeItem("ai_harvest_jwt");
+          setToken(null);
+          setUser(null);
+        }
+      }
+    })();
   }, [refreshSystemStatus, refreshAuthenticatedData]);
 
   // Live authenticated WebSocket event stream (/ws/v1/events)
@@ -218,9 +236,11 @@ export default function AIHarvestShell() {
               display_name: displayName,
               password,
               organization_name: orgName,
+              remember_me: rememberMe,
             })
-          : await api.login({ email, password });
+          : await api.login({ email, password, remember_me: rememberMe });
       window.localStorage.setItem("ai_harvest_jwt", res.access_token);
+      window.localStorage.setItem("ai_harvest_last_email", res.user.email);
       setToken(res.access_token);
       setPassword("");
       await refreshAuthenticatedData(res.access_token, res.default_workspace?.id);
@@ -443,8 +463,8 @@ export default function AIHarvestShell() {
                   </div>
                   <div className="flex items-center justify-between border-b border-border pb-2.5">
                     <span className="text-gray-300">Configured AI Providers</span>
-                    <span className="text-xs text-gray-400">
-                      {readiness?.checks.providers.configured_count ?? 0} (Phase 3 planned)
+                    <span className="text-xs text-gray-300">
+                      {readiness?.checks.providers.configured_count ?? 0} enabled
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-b border-border pb-2.5">
@@ -526,11 +546,13 @@ export default function AIHarvestShell() {
                   </button>
                 </div>
 
-                <form onSubmit={handleAuthSubmit} className="space-y-3">
+                <form method="post" onSubmit={handleAuthSubmit} className="space-y-3">
                   {authMode === "register" && (
                     <>
                       <input
                         required
+                        name="display_name"
+                        autoComplete="name"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="Display Name"
@@ -538,6 +560,8 @@ export default function AIHarvestShell() {
                       />
                       <input
                         required
+                        name="organization"
+                        autoComplete="organization"
                         value={orgName}
                         onChange={(e) => setOrgName(e.target.value)}
                         placeholder="Organization Name"
@@ -547,7 +571,9 @@ export default function AIHarvestShell() {
                   )}
                   <input
                     required
+                    name="email"
                     type="email"
+                    autoComplete="username email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Email address"
@@ -555,12 +581,22 @@ export default function AIHarvestShell() {
                   />
                   <input
                     required
+                    name="password"
                     type="password"
+                    autoComplete={authMode === "register" ? "new-password" : "current-password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Password (min 8 chars for register)"
                     className="w-full rounded-lg border border-border bg-panel px-3 py-2 text-sm text-white placeholder-gray-500"
                   />
+                  <label className="flex items-center gap-2 text-xs text-gray-400">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    Keep me signed in across sessions (30 days)
+                  </label>
                   {authError && <p className="text-xs text-rose-400">{authError}</p>}
                   <button
                     type="submit"
