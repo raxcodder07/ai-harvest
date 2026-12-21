@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  AgentSessionsAndCliPanel,
+  DesktopScreenshotPanel,
+  InteractivePtyTerminal,
+} from "@/components/Part32Panels";
 import { requestJson } from "@/lib/api";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -633,6 +638,13 @@ export function EnginePanels({
             ))}
           </div>
         </div>
+
+        <AgentSessionsAndCliPanel
+          token={token}
+          workspaceId={workspaceId}
+          cliAgents={cliAgents}
+          onNotify={onNotify}
+        />
       </div>
     );
   }
@@ -915,6 +927,8 @@ export function EnginePanels({
           <button className="rounded-lg border border-border px-3 py-2 text-gray-200">Copy</button>
         </form>
 
+        <DesktopScreenshotPanel token={token} workspaceId={workspaceId} onNotify={onNotify} />
+
         <div className="grid gap-4 lg:grid-cols-2">
           <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 text-xs text-gray-200">
             {JSON.stringify(data?.browser ?? {}, null, 2)}
@@ -930,6 +944,7 @@ export function EnginePanels({
   if (tab === "terminal") {
     return (
       <div className="space-y-4">
+        <InteractivePtyTerminal token={token} workspaceId={workspaceId} />
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -947,7 +962,7 @@ export function EnginePanels({
           className="flex gap-2"
         >
           <input value={termCmd} onChange={(e) => setTermCmd(e.target.value)} className="flex-1 rounded-lg border border-border bg-panel px-3 py-2 font-mono text-sm text-white" />
-          <button className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-obsidian">Run</button>
+          <button className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-obsidian">Run (Policy-Gated)</button>
         </form>
         {termResult && (
           <pre className="overflow-x-auto rounded-xl border border-border bg-surface p-4 font-mono text-xs text-gray-200">

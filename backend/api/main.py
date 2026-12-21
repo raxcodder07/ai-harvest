@@ -18,8 +18,10 @@ from backend.api import (
     routes_auth,
     routes_health,
     routes_part32,
+    routes_part32_ext,
     routes_platform,
     routes_providers,
+    routes_pty,
     routes_tasks,
     routes_workspaces,
     routes_ws,
@@ -183,7 +185,9 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     app.include_router(routes_agents_terminal.router, prefix="/api/v1")
     app.include_router(routes_platform.router, prefix="/api/v1")
     app.include_router(routes_part32.router, prefix="/api/v1")
+    app.include_router(routes_part32_ext.router, prefix="/api/v1")
     app.include_router(routes_ws.router)
+    app.include_router(routes_pty.router)
     return app
 
 
