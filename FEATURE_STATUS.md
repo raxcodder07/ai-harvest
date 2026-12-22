@@ -11,7 +11,7 @@
 | P0-02 | Modular repository structure | `VERIFIED` | Matches Part 20 layout |
 | P0-03 | Architecture & engine communication protocols | `VERIFIED` | `ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, `ENGINE_PROTOCOLS.md` |
 | P0-04 | Dual-profile DB schema & Alembic migrations (`0001`, `0002`) | `VERIFIED` (SQLite) | `data/ai_harvest.db` migrated (`312K`); `PostgreSQL 18.7` service active on `:5432` + `asyncpg`/`pgvector` installed (`lite` default; `full` DB role not yet configured) |
-| P1-01 | Backend foundation (`uv` Python 3.12, FastAPI, config, redacting JSON logger) | `VERIFIED` | `ruff` clean; `pytest` 23/23 passed; production secret check verified |
+| P1-01 | Backend foundation (`uv` Python 3.12, FastAPI, config, redacting JSON logger) | `VERIFIED` | `ruff` clean; `pytest` 30/30 passed; production secret check verified |
 | P1-03 | Auth (`argon2id` + JWT + DB revocation), Fernet Vault, append-only Audit Log | `VERIFIED` | Live HTTP + integration verified; `nvapi-` key never returned or committed |
 | P1-04 | Live health, readiness & host resource telemetry + RAM guards | `VERIFIED` | Live `/health`, `/health/ready`, `/system/resources` verified |
 | P1-05 | Dark-first Next.js 15 shell (all 13 navigation views) | `VERIFIED` | `tsc --noEmit` & `next build` exit `0` (0 warnings); all 13 views wired to live APIs; live HTTP `200` verified |

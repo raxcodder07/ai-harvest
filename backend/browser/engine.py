@@ -50,6 +50,8 @@ class BrowserEngine:
         self._context: Any = None
         self._page: Any = None
         self._session_ws: str | None = None
+        self._console_logs: list[dict[str, str]] = []
+        self._page_errors: list[str] = []
 
     def status(self) -> dict[str, Any]:
         playwright_pkg = importlib.util.find_spec("playwright") is not None
@@ -85,28 +87,33 @@ class BrowserEngine:
         }
 
     def validate_navigation(self, url: str) -> str:
-        return validate_safe_external_url(url)
+        raw = url.strip()
+        if raw and "://" not in raw:
+            raw = f"https://{raw}"
+        return validate_safe_external_url(raw)
 
     async def _capture_page_snapshot(self, page: Any) -> dict[str, Any]:
         png_bytes = await page.screenshot(full_page=False, type="png")
         b64 = base64.b64encode(png_bytes).decode("ascii")
         title = await page.title()
-        text = await page.evaluate("() => (document.body?.innerText || '').slice(0, 4000)")
+        text = await page.evaluate("() => (document.body?.innerText || '').slice(0, 6000)")
         elements = await page.evaluate(
             """() => {
               const items = [];
               const nodes = document.querySelectorAll('a, button, input, textarea, select');
-              for (const el of Array.from(nodes).slice(0, 25)) {
+              for (const el of Array.from(nodes).slice(0, 35)) {
                 const tag = el.tagName.toLowerCase();
+                const type = el.getAttribute('type') || '';
                 const label = (
                   el.innerText || el.getAttribute('aria-label') ||
                   el.getAttribute('placeholder') || el.getAttribute('name') || ''
-                ).trim().slice(0, 60);
+                ).replace(/\\s+/g, ' ').trim().slice(0, 60);
                 const id = el.id ? '#' + el.id : '';
                 const n = el.getAttribute('name');
+                const href = tag === 'a' ? (el.getAttribute('href') || '').slice(0, 120) : '';
                 const name = n ? `${tag}[name="${n}"]` : '';
-                const selector = id || name || tag;
-                items.push({ tag, label, selector });
+                const selector = id || name || (href ? `a[href="${href}"]` : tag);
+                items.push({ tag, type, label, selector, href });
               }
               return items;
             }"""
@@ -114,15 +121,18 @@ class BrowserEngine:
         return {
             "url": page.url,
             "title": title,
-            "text_preview": str(text)[:2000],
+            "text_preview": str(text)[:3000],
             "screenshot_data_url": f"data:image/png;base64,{b64}",
             "elements": elements,
+            "console_logs": self._console_logs[-20:],
+            "page_errors": self._page_errors[-10:],
+            "captured_at": datetime.now(UTC).isoformat(),
         }
 
     async def open_visual_session(
         self, *, workspace_id: str, url: str, timeout_ms: int = 20000
     ) -> dict[str, Any]:
-        safe_url = validate_safe_external_url(url)
+        safe_url = self.validate_navigation(url)
         avail_mib = psutil.virtual_memory().available / (1024 * 1024)
         if avail_mib < self.settings.min_free_ram_mib_for_browser:
             raise RuntimeError(
@@ -148,9 +158,22 @@ class BrowserEngine:
                     accept_downloads=False, viewport={"width": 1280, "height": 720}
                 )
                 self._page = await self._context.new_page()
+                self._page.on(
+                    "console",
+                    lambda msg: self._console_logs.append(
+                        {"type": msg.type, "text": str(msg.text)[:240]}
+                    ),
+                )
+                self._page.on(
+                    "pageerror",
+                    lambda err: self._page_errors.append(str(err)[:300]),
+                )
                 self._session_ws = workspace_id
                 self.active_contexts = 1
+            self._console_logs.clear()
+            self._page_errors.clear()
             await self._page.goto(safe_url, wait_until="domcontentloaded", timeout=timeout_ms)
+            await self._page.wait_for_timeout(300)
             validate_safe_external_url(self._page.url)
             return await self._capture_page_snapshot(self._page)
 
@@ -169,15 +192,25 @@ class BrowserEngine:
                 raise RuntimeError("No active visual browser session for this workspace.")
             page = self._page
             if action == "goto":
-                safe = validate_safe_external_url(url)
+                safe = self.validate_navigation(url)
+                self._console_logs.clear()
+                self._page_errors.clear()
                 await page.goto(safe, wait_until="domcontentloaded", timeout=timeout_ms)
+                await page.wait_for_timeout(300)
                 validate_safe_external_url(page.url)
             elif action == "click":
                 await page.locator(selector).first.click(timeout=timeout_ms)
-                await page.wait_for_timeout(400)
+                await page.wait_for_timeout(500)
                 validate_safe_external_url(page.url)
             elif action == "fill":
                 await page.locator(selector).first.fill(value, timeout=timeout_ms)
+            elif action == "press_enter":
+                if selector:
+                    await page.locator(selector).first.press("Enter", timeout=timeout_ms)
+                else:
+                    await page.keyboard.press("Enter")
+                await page.wait_for_timeout(500)
+                validate_safe_external_url(page.url)
             elif action == "scroll":
                 delta = 500 if value != "up" else -500
                 await page.mouse.wheel(0, delta)
@@ -185,6 +218,8 @@ class BrowserEngine:
             elif action == "back":
                 await page.go_back(wait_until="domcontentloaded", timeout=timeout_ms)
             elif action == "reload":
+                self._console_logs.clear()
+                self._page_errors.clear()
                 await page.reload(wait_until="domcontentloaded", timeout=timeout_ms)
             elif action == "screenshot":
                 pass

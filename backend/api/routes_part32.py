@@ -42,12 +42,12 @@ class CollabCompareRequest(BaseModel):
 
 class VisualBrowserOpenRequest(BaseModel):
     workspace_id: str
-    url: str = Field(min_length=8, max_length=1024)
+    url: str = Field(min_length=3, max_length=1024)
 
 
 class VisualBrowserActionRequest(BaseModel):
     workspace_id: str
-    action: str = Field(pattern="^(goto|click|fill|scroll|back|reload|screenshot)$")
+    action: str = Field(pattern="^(goto|click|fill|press_enter|scroll|back|reload|screenshot)$")
     url: str = ""
     selector: str = ""
     value: str = ""

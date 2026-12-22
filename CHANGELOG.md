@@ -2,6 +2,18 @@
 
 All notable changes to AI HARVEST are documented in this file.
 
+## [0.4.0-browser-workspace-github] - 2026-12-22
+
+### Added
+- **Upgraded AI Workspace (`apps/frontend/src/components/WorkspacePanel.tsx`)**: conversation sidebar (list, switch, New Chat, `DELETE /api/v1/conversations/{id}`), safe code-block renderer with Copy buttons (zero `dangerouslySetInnerHTML`), quick prompt chips, model selector, multi-model collaboration (`Parallel + Synthesis` / `Sequential Review`), Tools toggle, `Enter` to send / `Shift+Enter` newline, optimistic send + elapsed timer, inline privacy warning & error banner, and rich terminal/browser tool cards with inline screenshots & tab jumps.
+- **Upgraded Integrated Browser (`apps/frontend/src/components/BrowserPanel.tsx`, `backend/browser/engine.py`, `backend/api/routes_part32.py`)**: sleek Chromium chrome toolbar (Back, Reload, Address Bar, Scroll ↑/↓, Screenshot, Download PNG, Open External, Close Session), quick bookmarks, smart URL scheme normalization (`example.com` → `https://example.com`), live spinner overlay, `press_enter` action, and 4 inspector tabs (`Interactive Elements`, `Extracted Text`, `Console & Errors`, `Desktop & Diagnostics`).
+- **Open-Source Release Docs**: `LICENSE` (MIT © 2026 `raxcodder07`), `CONTRIBUTING.md`, showcase `README.md` with Mermaid architecture diagram, honest limitations, and real captured screenshots under `docs/images/`.
+
+### Verified
+- `uv run ruff check backend tests` — 0 errors; `uv run pytest -q` — **30 passed, 0 failed**.
+- `apps/frontend`: `npm run typecheck` and `npm run build` exited `0` (0 warnings).
+- Live services & real Playwright screenshots captured from isolated demo database (zero mockups, zero personal data exposed).
+
 ## [0.3.0-part32-unified-env] - 2026-12-21
 
 ### Added

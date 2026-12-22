@@ -169,6 +169,24 @@ async def list_conversations(
     ]
 
 
+@router.delete("/conversations/{conversation_id}")
+async def delete_conversation(
+    conversation_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    conv_res = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    conv = conv_res.scalar_one_or_none()
+    if conv is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "NOT_FOUND", "message": "Conversation not found."}
+        )
+    await _require_membership(db, conv.workspace_id, principal.user.id)
+    await db.delete(conv)
+    await db.commit()
+    return {"status": "deleted"}
+
+
 @router.get("/conversations/{conversation_id}/messages")
 async def list_messages(
     conversation_id: str,
