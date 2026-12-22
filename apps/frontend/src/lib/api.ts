@@ -38,7 +38,7 @@ export const SystemResourcesSchema = z.object({
   swap: z.object({ total_mib: z.number(), used_mib: z.number(), free_mib: z.number(), usage_percent: z.number() }),
   disk: z.object({ mount: z.string(), total_gib: z.number(), used_gib: z.number(), free_gib: z.number(), usage_percent: z.number() }),
   gpu: z.object({ cuda_available: z.boolean(), rocm_available: z.boolean(), dri_present: z.boolean(), accelerated_inference: z.boolean(), mode: z.string() }),
-  tools: z.record(z.boolean()),
+  tools: z.record(z.string(), z.boolean()),
   guards: z.object({
     min_free_ram_mib_for_browser: z.number(),
     min_free_ram_mib_for_local_model: z.number(),
@@ -87,7 +87,7 @@ export const AuditLogSchema = z.object({
   resource: z.string(),
   decision: z.string(),
   risk_level: z.string(),
-  redacted_params: z.record(z.unknown()),
+  redacted_params: z.record(z.string(), z.unknown()),
   result_status: z.string(),
   created_at: z.string(),
 });
