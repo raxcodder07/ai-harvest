@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -36,9 +37,11 @@ from backend.db import DatabaseManager
 from backend.desktop.engine import DesktopEngine
 from backend.monitoring.logging import configure_logging
 from backend.security.policy import PolicyEngine
+from backend.security.rate_limit import SlidingWindowRateLimiter
 from backend.terminal.engine import TerminalEngine
 
 logger = logging.getLogger("ai_harvest.api")
+_SAFE_REQ_ID_RE = re.compile(r"^[a-zA-Z0-9._-]{1,64}$")
 
 
 def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = True) -> FastAPI:
@@ -100,17 +103,22 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
             await db_manager.dispose()
             logger.info("AI HARVEST backend stopped")
 
+    is_prod = resolved.ai_harvest_env == "production"
     app = FastAPI(
         title="AI HARVEST API",
         version=__version__,
         description="Unified Multi-Model Autonomous AI Operating Environment",
         lifespan=lifespan,
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
     )
     app.state.settings = resolved
     app.state.db_manager = db_manager
     app.state.event_bus = event_bus
     app.state.task_manager = task_manager
     app.state.policy_engine = policy_engine
+    app.state.auth_rate_limiter = SlidingWindowRateLimiter(max_requests=15, window_seconds=60.0)
     app.state.model_router = model_router
     app.state.orchestrator = orchestrator
     app.state.terminal_engine = terminal_engine
@@ -126,11 +134,24 @@ def create_app(settings: Settings | None = None, *, init_db_on_startup: bool = T
     )
 
     @app.middleware("http")
-    async def request_id_middleware(request: Request, call_next):
-        req_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:16]}"
+    async def request_id_and_security_headers_middleware(request: Request, call_next):
+        raw_req_id = request.headers.get("X-Request-ID", "")
+        req_id = (
+            raw_req_id
+            if raw_req_id and _SAFE_REQ_ID_RE.match(raw_req_id)
+            else f"req_{uuid.uuid4().hex[:16]}"
+        )
         request.state.request_id = req_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = req_id
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        if request.url.path.startswith("/api/v1/auth/"):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(HTTPException)

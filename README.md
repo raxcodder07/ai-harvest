@@ -12,7 +12,7 @@ A modular, multi-model autonomous AI operating environment uniting cloud LLMs, l
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-38bdf8.svg)](https://www.python.org/)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-000000.svg)](https://nextjs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async-009688.svg)](https://fastapi.tiangolo.com/)
-[![Tests](https://img.shields.io/badge/pytest-30%20passed-34d399.svg)](TESTING_STRATEGY.md)
+[![Tests](https://img.shields.io/badge/pytest-33%20passed-34d399.svg)](TESTING_STRATEGY.md)
 
 </div>
 
@@ -179,6 +179,6 @@ ai-harvest/
 
 ## Contributing & License
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and our [Security Policy](SECURITY.md).
 
 Licensed under the [MIT License](LICENSE) © 2026 **raxcodder07**.

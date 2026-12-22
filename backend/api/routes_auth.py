@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,13 +41,34 @@ def _to_user_summary(user: User) -> UserSummary:
     )
 
 
+def _enforce_auth_rate_limit(request: Request, action: str, identifier: str = "") -> None:
+    limiter = getattr(request.app.state, "auth_rate_limiter", None)
+    if limiter is None:
+        return
+    client_ip = request.client.host if request.client else "unknown"
+    key = f"{action}:{client_ip}:{identifier}" if identifier else f"{action}:{client_ip}"
+    allowed, retry_after = limiter.allow(key)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "RATE_LIMITED",
+                "message": "Too many authentication attempts. Please try again shortly.",
+                "retryable": True,
+            },
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: RegisterRequest,
+    request: Request,
     settings: Settings = Depends(get_app_settings),
     db: AsyncSession = Depends(get_db),
 ) -> AuthResponse:
     """Register a user and bootstrap their default organization and isolated workspace."""
+    _enforce_auth_rate_limit(request, "register")
     normalized_email = str(payload.email).lower().strip()
     existing = await db.execute(select(User.id).where(User.email == normalized_email))
     if existing.scalar_one_or_none() is not None:
@@ -133,11 +154,13 @@ async def register(
 @router.post("/login", response_model=AuthResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     settings: Settings = Depends(get_app_settings),
     db: AsyncSession = Depends(get_db),
 ) -> AuthResponse:
     """Verify credentials and issue a signed JWT access token."""
     normalized_email = str(payload.email).lower().strip()
+    _enforce_auth_rate_limit(request, "login", normalized_email)
     result = await db.execute(select(User).where(User.email == normalized_email))
     user = result.scalar_one_or_none()
     if (
